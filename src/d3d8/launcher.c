@@ -4,6 +4,7 @@
  * a fresh GL state. */
 #include "d3d8.h"
 #include "../mods/mods.h"  /* mods_init: Options > Game folder re-reads mods/ */
+#include "../mods/cam_mod.h" /* Options > Camera mod: the retail game's over the shoulder mod, staged beside sh3.exe */
 #include "../runtime/win_posix.h"  /* win_confirm: Check this copy asks before it switches folders */
 #include "nexus.h"  /* the Mods screen: the Nexus list and its downloads */
 #include "updater.h" /* Check for updates: the newest release, downloaded and put in place */
@@ -225,6 +226,9 @@ static Opt opts[] = {
     {"Filter", "filter", {"0", "1", "2"}, {"Off", "CRT", "VHS"}},
     {"Camera", "camera", {"off", "ots", "first"}, {"Off", "Over the shoulder", "First person"}},
 #ifdef _WIN32
+    /* The camera the retail sh3.exe gets, which camera= above cannot reach: ZealotTormunds' camera mod, the
+     * player's own copy of it, staged by the row. See cam_mod.h. */
+    {"Camera mod", "cam_mod", {"0", "1"}, {"Off", "Over the shoulder"}},
     {"Auto update", "autoupdate", {"1", "0"}, {"On", "Off"}},
 #endif
 };
@@ -288,6 +292,28 @@ static void apply_window_opt(void) {
 }
 #endif
 
+#ifdef _WIN32
+/* Options > Camera mod: the row is the switch for the retail game's over the shoulder view. On stages the
+ * player's copy of ZealotTormunds' mod beside sh3.exe, off puts the game's own files back; the game folder is
+ * whatever Options > Game folder last made current, so the sync runs again after it changes. */
+static char cam_note[200];
+
+static Opt *find_opt(const char *key) {
+    for (int i = 0; i < N_OPTS; i++)
+        if (!strcmp(opts[i].key, key)) return &opts[i];
+    return NULL;
+}
+
+static void cam_mod_sync(void) {
+    Opt *o = find_opt("cam_mod");
+    int on = o && o->cur == 1;
+    char err[300] = "";
+    if (on == cam_mod_staged(rt_game_dir)) return;
+    if (cam_mod_set(rt_game_dir, on, err, sizeof err)) rt_log("launcher: camera mod %s", on ? "on" : "off");
+    else if (err[0]) rt_log("launcher: %s", err);
+}
+#endif
+
 static void ini_load(void) {
     FILE *f = fopen("sh3.ini", "r");
     char line[256], val[32];
@@ -308,6 +334,9 @@ static void ini_load(void) {
     for (int i = 0; i < N_OPTS; i++) opts[i].was = opts[i].cur;
 #ifndef __SWITCH__
     apply_window_opt();
+#endif
+#ifdef _WIN32
+    cam_mod_sync();  /* cam_mod= follows the game folder, whether the row was touched this run or not */
 #endif
 }
 
@@ -630,11 +659,11 @@ static void draw_options(int sel) {
     for (int i = 0; i < CW * CH; i++) canvas[i] = C_BG;
     glyph_track = 0;
     text_c(96, 46, C_TEXT, "Options");
-    /* 13 rows on Windows (7 settings, five folder rows, Back): 30 px text in 42 px steps from 150, so the last
-     * lands at 654. At the old 36 px text and 56 px steps from 190 they reached 806, and Install a mod and Back
-     * were drawn past the 720 px canvas - unreachable and invisible. */
+    /* 14 rows on Windows (8 settings, five folder rows, Back): 30 px text in 38 px steps from 140, so the last
+     * lands at 664 and the hint line below still fits. At the old 36 px text and 56 px steps from 190 they
+     * reached 806, and Install a mod and Back were drawn past the 720 px canvas - unreachable and invisible. */
     for (int i = 0; i < N_ROWS; i++) {
-        int y = 150 + i * 42;
+        int y = 140 + i * 38;
         uint32_t c = i == sel ? C_SEL : C_TEXT;
         if (i == ROW_BACK) { text_c(y + 16, 30, c, "Back"); continue; }
 #ifdef _WIN32
@@ -786,6 +815,21 @@ static void options(void) {
                 if (row_note) rt_log("launcher: %s", row_note);
             }
             else if (got) use_game_dir(dir);
+        }
+#endif
+#ifdef _WIN32
+        /* Camera mod: stage the player's copy of ZealotTormunds' mod beside sh3.exe, or take it away again. When
+         * it has not been downloaded yet the note says where it goes; the folder is made for the .rar's files. */
+        if (o && !strcmp(o->key, "cam_mod") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            char err[300] = "";
+            int on = o->cur == 1;
+            if (cam_mod_set(rt_game_dir, on, err, sizeof err))
+                snprintf(cam_note, sizeof cam_note, on ? "Over the shoulder camera on (F2 in game)"
+                                                       : "Camera mod off: the game's own files are back");
+            else
+                snprintf(cam_note, sizeof cam_note, "%s", err[0] ? err : "The camera mod could not be set up");
+            row_note = cam_note;
+            rt_log("launcher: %s", cam_note);
         }
 #endif
 #ifdef _WIN32

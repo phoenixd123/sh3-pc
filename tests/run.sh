@@ -29,9 +29,16 @@ say "ini: rt_ini_set on a real sh3.ini"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/ini_test.c src/runtime/rt_ini.c -o "$OUT/ini_test.exe" &&
     (cd "$OUT" && ./ini_test.exe); then :; else bad "ini_test"; fi
 
+say "camera mod: staging ZealotTormunds' over the shoulder mod beside sh3.exe, and putting it back"
+if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/cam_mod_test.c src/mods/cam_mod.c -o "$OUT/cam_mod_test.exe" &&
+    (cd "$OUT" && ./cam_mod_test.exe); then :; else bad "cam_mod_test"; fi
+
 say "watchdog: SH3_WATCH_KILL_MS, Ctrl+Alt+End, a game that ends by itself"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/watchdog_test.c src/runtime/watchdog.c -o "$OUT/watchdog_test.exe" &&
     (cd "$OUT" && ./watchdog_test.exe); then :; else bad "watchdog_test"; fi
+
+say "camera mod: the Options row through the real menu, against a fake game folder"
+if bash tests/camera_mod_e2e.sh; then :; else bad "camera_mod_e2e"; fi
 
 say "play: the menu's Play row end to end, against a stub sh3.exe"
 if bash tests/play_e2e.sh; then :; else bad "play_e2e"; fi

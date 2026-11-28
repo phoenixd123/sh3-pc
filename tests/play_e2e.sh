@@ -28,12 +28,19 @@ touch "$OUT/game/port-credits" "$OUT/launcher/savedata/port-credits"
 "$ZIG" cc -target x86_64-windows-gnu -O1 tests/stub_game.c -o "$OUT/game/sh3.exe" || exit 1
 cp build/wcheck/sh3.exe "$OUT/launcher/sh3-pc-launcher.exe" || exit 1
 cp dist/SDL2.dll "$OUT/launcher/" || exit 1
-# autoupdate=0: no release check and no update screen in the middle of a scripted run
+# The launcher's own sh3.ini and sh3-pc.ini. The folder they name is made current at startup, and the game
+# folder's own sh3.ini is the one the Options rows read, so both are written below.
 printf 'resolution=1280x720\nfullscreen=0\nmute=1\nautoupdate=0\n' > "$OUT/launcher/sh3.ini"
 # backslashes, the way the launcher writes it, so it does not rewrite the file at startup
 # (autoupdate=0: no release check and no update screen in the middle of a scripted run)
 game=$(cd "$OUT/game" && { pwd -W 2>/dev/null || pwd; } | sed 's#/#\\#g')
 printf '# written by the launcher: the folder holding sh3.exe and data/\ngame=%s\n' "$game" > "$OUT/launcher/sh3-pc.ini"
+
+# The game folder's own sh3.ini: autoupdate=0 for the same reason, and cam_mod=1 so the run also proves the
+# Options > Camera mod row's side of the contract - the player's unpacked mod is staged beside sh3.exe.
+printf 'resolution=1280x720\nfullscreen=0\nmute=1\nautoupdate=0\ncam_mod=1\n' > "$OUT/game/sh3.ini"
+mkdir -p "$OUT/game/mods/camera-mod"
+printf 'the camera mod' > "$OUT/game/mods/camera-mod/d3d8.dll"
 
 ( cd "$OUT/launcher" && SH3_LAUNCHER=1 SH3_CONFIRM=yes SH3_REGISTRY_READY=1 SH3_WATCH_KILL_MS=2000 \
     SH3_KEYS="9:Return,12:Return" timeout -s KILL 40 ./sh3-pc-launcher.exe > run.log 2>&1 )
@@ -46,6 +53,9 @@ grep -q "launcher: started the copy's own" "$log" || bad "Play did not start the
 grep -q "watchdog: Ctrl+Alt+End ends the game if it stops answering" "$log" || bad "the watcher did not register Ctrl+Alt+End"
 grep -q "watchdog: SH3_WATCH_KILL_MS, ending the game" "$log" || bad "the watcher did not end the stub"
 [ -f "$OUT/game/stub-survived.txt" ] && bad "the stub was still running after the kill"
+# cam_mod=1 in the game folder's sh3.ini: the launcher stages the mod from mods/camera-mod/ before Play.
+grep -q "camera mod: staged d3d8.dll" "$log" || bad "cam_mod=1 did not stage the camera mod beside sh3.exe"
+[ -f "$OUT/game/d3d8.dll" ] && [ -f "$OUT/game/camera-mod.staged" ] || bad "the camera mod is not beside sh3.exe"
 
-if [ "$fail" = 0 ]; then echo "play: all checks passed (menu -> sh3.exe -> kill -> exit 0)"; fi
+if [ "$fail" = 0 ]; then echo "play: all checks passed (menu -> camera mod staged -> sh3.exe -> kill -> exit 0)"; fi
 exit "$fail"

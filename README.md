@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.12.3</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.13.0</b> — ported to PC by <b>phoenixd123</b></p>
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
@@ -329,6 +329,26 @@ camera: sh3.ini  cam_forward=2.35  cam_right=0.45  cam_up=0.20
 
 **F2** starts again from the presets and forgets the nudges; the first nudge after it continues from the
 preset the mode was showing.
+
+### The camera mod, for the copy's own game
+
+The launcher-only build plays the copy's own `sh3.exe`, which has its own renderer: `camera=` cannot reach it.
+For that game the launcher's **Options > Camera mod** stages [ZealotTormunds' Silent Hill 3 Camera
+Mod](https://github.com/zealottormunds/sh3cammod), an over the shoulder (and first person) camera that works on
+the retail executable:
+
+1. Download the mod's `.rar` from its release page and unpack the files into `mods/camera-mod/` in the game
+   folder. The row makes that folder the first time it is switched on.
+2. Set **Options > Camera mod** to **Over the shoulder**. The files are copied beside `sh3.exe`, which is how the
+   mod installs itself; anything they replace - a Steam006 fix's `d3d8.dll`, for one - is kept as
+   `<name>.sh3-pc-backup` and listed in `camera-mod.staged`.
+3. Play. **F2** turns the mod on and off in game, and **F1** while the game is paused opens its own settings,
+   where its first person view is too.
+
+Setting the row back to **Off** removes what was copied and puts the game's own files back, so the switch is
+reversible. The mod is ZealotTormunds' work and is not part of this repository: none of it is downloaded by the
+launcher or shipped with it, and the advice in its readme (2D controls, mono audio, realtime shadows off in first
+person) applies as written there.
 
 ## Settings
 

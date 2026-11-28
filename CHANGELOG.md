@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.13.0 - the over the shoulder camera mod, wired to an Options row
+
+- **Options > Camera mod** works with [ZealotTormunds' Silent Hill 3 Camera
+  Mod](https://github.com/zealottormunds/sh3cammod): **Off** or **Over the shoulder**. The launcher-only build
+  plays the copy's own `sh3.exe`, whose renderer `camera=` in `sh3.ini` cannot reach, so the retail game's over
+  the shoulder view is that mod - a `d3d8.dll` wrapper that sits beside the executable.
+- **The row owns the files, so the switch is reversible.** Over the shoulder copies the player's copy of the mod
+  out of `mods/camera-mod/` (making the folder when it is empty, and saying where the `.rar`'s files go), moving
+  anything they replace - a Steam006 fix's `d3d8.dll`, for one - to `<name>.sh3-pc-backup` and listing what it
+  copied in `camera-mod.staged`. Off deletes what it copied and restores those backups, leaving the rest of the
+  game folder alone. Nothing of the mod is in this repository or downloaded by the launcher.
+- **The setting follows the game folder.** `cam_mod=1` in `sh3.ini` is applied when the launcher starts and again
+  after Options > Game folder changes it, so the folder the next Play runs in is the one that has the mod.
+- Tested: `tests/cam_mod_test.c` (new, in `bash tests/run.sh`) stages and unstages a fake game folder and checks
+  the bytes - the fix's `d3d8.dll` comes back exactly, a file the mod does not replace is untouched, the player's
+  own copy under `mods/camera-mod/` survives, and an empty folder turns the row into a note without writing a
+  manifest. `tests/play_e2e.sh` now starts with `cam_mod=1` and a mod in `mods/camera-mod/`, and checks the real
+  launcher staged it (`camera mod: staged d3d8.dll`, `d3d8.dll` and `camera-mod.staged` in the game folder)
+  before the same Play run starts the stub game and ends it. `tests/camera_mod_e2e.sh` drives the menu itself -
+  Down to Options, Return, six Downs to the row, Right - and checks what the row left behind: the mod's `d3d8.dll`
+  beside `sh3.exe`, the dll that was in the way kept as `d3d8.dll.sh3-pc-backup`, and `cam_mod=1` written to
+  `sh3.ini`. Not tested: the mod itself running, which needs the retail game and the mod's own download.
+
+
 ## 1.12.3 - the Play path tested end to end, and the tests tracked
 
 - **The launcher's Play row is tested end to end.** `tests/play_e2e.sh` puts `tests/stub_game.c` in a game folder as
