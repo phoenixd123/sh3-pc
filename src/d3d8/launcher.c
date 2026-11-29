@@ -248,7 +248,8 @@ static Opt opts[] = {
 #define ROW_CHECK (N_OPTS + 2)
 #define ROW_IMPORT (N_OPTS + 3)
 #define ROW_MOD (N_OPTS + 4)
-#define ROW_BACK (N_OPTS + 5)
+#define ROW_MODERNIZED (N_OPTS + 5)  /* Silent Hill 3 Modernized: started, not staged - see rt.h */
+#define ROW_BACK (N_OPTS + 6)
 #else
 #define ROW_BACK N_OPTS
 #endif
@@ -659,11 +660,12 @@ static void draw_options(int sel) {
     for (int i = 0; i < CW * CH; i++) canvas[i] = C_BG;
     glyph_track = 0;
     text_c(96, 46, C_TEXT, "Options");
-    /* 14 rows on Windows (8 settings, five folder rows, Back): 30 px text in 38 px steps from 140, so the last
-     * lands at 664 and the hint line below still fits. At the old 36 px text and 56 px steps from 190 they
-     * reached 806, and Install a mod and Back were drawn past the 720 px canvas - unreachable and invisible. */
+    /* 15 rows on Windows (8 settings, six fixed rows, Back): 30 px text in 35 px steps from 132, so the last
+     * lands at 622 and the hint line and the note below it still fit. At the old 36 px text and 56 px steps from
+     * 190 they reached 806, and Install a mod and Back were drawn past the 720 px canvas - unreachable and
+     * invisible; Silent Hill 3 Modernized is the row that took the last of the room. */
     for (int i = 0; i < N_ROWS; i++) {
-        int y = 140 + i * 38;
+        int y = 132 + i * 35;
         uint32_t c = i == sel ? C_SEL : C_TEXT;
         if (i == ROW_BACK) { text_c(y + 16, 30, c, "Back"); continue; }
 #ifdef _WIN32
@@ -688,14 +690,21 @@ static void draw_options(int sel) {
             text(140, y, 30, c, "Install a mod");
             continue;
         }
+        if (i == ROW_MODERNIZED) {
+            char exe[700];
+            const char *said = rt_modernized_exe(exe, sizeof exe) ? "Ready" : "Not installed";
+            text(140, y, 30, c, "Silent Hill 3 Modernized");
+            text(CW - 140 - text_w(30, said), y, 30, c, said);
+            continue;
+        }
 #endif
         text(140, y, 30, c, opts[i].label);
         char v[64];
         snprintf(v, sizeof v, i == sel ? "< %s >" : "%s", opt_name(&opts[i]));
         text(CW - 140 - text_w(30, v), y, 30, c, v);
     }
-    text_c(682, 20, C_DIM, "Left/Right: change   Enter: pick   Esc: back (saves sh3.ini)");
-    if (row_note) text_c(706, 20, C_DIM, row_note);
+    text_c(664, 20, C_DIM, "Left/Right: change   Enter: pick   Esc: back (saves sh3.ini)");
+    if (row_note) text_c(690, 20, C_DIM, row_note);
 }
 
 /* Fades the canvas in from black, or out to black, then leaves it as it was. Input meanwhile is dropped. */
@@ -882,6 +891,17 @@ static void options(void) {
                     row_note = note;
                 } else
                     rt_say(err);
+            }
+        }
+#endif
+#ifdef _WIN32
+        /* Silent Hill 3 Modernized: Lorean The Gamer's rebuild of the game on the Hallway Engine, the engine
+         * behind his P.T. PC port. It is a program of its own, so the row starts the build the player unpacked
+         * into mods/sh3-modernized/ - and says where that folder is when there is none. */
+        if (sel == ROW_MODERNIZED && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            if (rt_run_modernized()) {
+                fade(0);
+                exit(0);  /* Modernized is running: this process has nothing left to do */
             }
         }
 #endif

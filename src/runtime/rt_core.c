@@ -19,6 +19,7 @@
 #endif
 #ifdef _WIN32
 #include <shellapi.h>  /* ShellExecute: the PCSX2 page */
+#include <direct.h>    /* _mkdir: the folder Silent Hill 3 Modernized goes in */
 #include "miniz.h"     /* the built-in zip reader: Proton has no tar.exe */
 #endif
 
@@ -1176,6 +1177,95 @@ int rt_run_original(void) {
     CloseHandle(pi.hThread);
     rt_log("launcher: started the copy's own %s", exe);
     /* Hidden: a window that is not pumping messages while the game runs would be marked as not responding. */
+    rt_window_hide();
+    rt_watch_child(pi.hProcess);
+    CloseHandle(pi.hProcess);
+    return 1;
+#else
+    return 0;
+#endif
+}
+
+/* Silent Hill 3 Modernized: Lorean The Gamer's rebuild of the game on the Hallway Engine, the engine behind his
+ * P.T. PC port - path traced lighting, textures at up to four times the detail, up to 4K with DLSS, an over the
+ * shoulder and a first person camera and reworked combat, each switchable back to the original. It is a program
+ * of its own, not a set of files that goes beside sh3.exe, so nothing is staged: the row starts the build the
+ * player has put in mods/sh3-modernized/, and says where it goes when there is none. (It had no public build when
+ * this launcher was made; the folder is what makes the row work the day there is one.) */
+#define MODERNIZED_DIR "mods/sh3-modernized"
+#define MODERNIZED_NAME 300
+
+int rt_modernized_exe(char *out, size_t n) {
+#ifdef _WIN32
+    if (!rt_game_dir[0]) return 0;
+    char dir[700], pattern[720], best[MODERNIZED_NAME] = "";
+    snprintf(dir, sizeof dir, "%s/%s", rt_game_dir, MODERNIZED_DIR);
+    snprintf(pattern, sizeof pattern, "%s/*.exe", dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
+        /* The first by name, so a folder holding two builds always starts the same one. */
+        if (!best[0] || strcasecmp(fd.cFileName, best) < 0) snprintf(best, sizeof best, "%s", fd.cFileName);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    if (!best[0]) return 0;
+    snprintf(out, n, "%s/%s", dir, best);
+    return 1;
+#else
+    (void)out;
+    (void)n;
+    return 0;
+#endif
+}
+
+int rt_run_modernized(void) {
+#ifdef _WIN32
+    char exe[700], dir[700], work[700], text[1600];
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    if (!rt_game_dir[0]) {
+        rt_say("There is no game folder yet.\n\nIn Options, use Import a .zip download for the Full-Rip archive, "
+               "or Game folder for a folder that already holds sh3.exe and data/.");
+        return 0;
+    }
+    snprintf(dir, sizeof dir, "%s/%s", rt_game_dir, MODERNIZED_DIR);
+    if (!rt_modernized_exe(exe, sizeof exe)) {
+        /* Made, so that the answer to "where does it go" is a folder the player can open. */
+        char mods[700];
+        snprintf(mods, sizeof mods, "%s/mods", rt_game_dir);
+        (void)_mkdir(mods);
+        (void)_mkdir(dir);
+        snprintf(text, sizeof text,
+                 "There is no Silent Hill 3 Modernized build in\n\n%s\n\n"
+                 "It is Lorean The Gamer's rebuild of Silent Hill 3 on the Hallway Engine, the engine behind his "
+                 "P.T. PC port: path traced lighting, textures at up to four times the detail, up to 4K with "
+                 "DLSS, an over the shoulder and a first person camera, and reworked combat - each of them "
+                 "switchable back to the original. It is a program of its own, not files this launcher copies "
+                 "beside sh3.exe, and it had no public build when this launcher was released.\n\n"
+                 "Unpack its build into that folder and press this row again: the .exe in there is started, from "
+                 "there.", dir);
+        rt_say(text);
+        rt_log("launcher: Silent Hill 3 Modernized is not in %s", dir);
+        return 0;
+    }
+    /* Its own folder is the working folder: that is where its files are. */
+    snprintf(work, sizeof work, "%s", exe);
+    char *slash = strrchr(work, '/');
+    if (slash) *slash = 0;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    snprintf(text, sizeof text, "\"%s\"", exe);
+    if (!CreateProcessA(exe, text, NULL, NULL, FALSE, 0, NULL, work, &si, &pi)) {
+        snprintf(text, sizeof text, "Silent Hill 3 Modernized could not be started (error %lu).\n\n%s",
+                 (unsigned long)GetLastError(), exe);
+        rt_say(text);
+        return 0;
+    }
+    CloseHandle(pi.hThread);
+    rt_log("launcher: started Silent Hill 3 Modernized: %s", exe);
+    /* Hidden, as for the copy's own game: a window that is not pumping messages would be marked unstoppable. */
     rt_window_hide();
     rt_watch_child(pi.hProcess);
     CloseHandle(pi.hProcess);

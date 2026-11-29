@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.14.0 - Silent Hill 3 Modernized, started from the launcher
+
+- **Options > Silent Hill 3 Modernized** starts Lorean The Gamer's rebuild of the game (path traced lighting,
+  ray-traced shadows, reflections and bounce light, textures at up to four times the detail, up to 4K with DLSS,
+  an over the shoulder and a first person camera, reworked combat, each switchable back to the original). It is a
+  program of its own rather than files that go beside `sh3.exe`, so nothing is staged: the row starts the `.exe`
+  in `mods/sh3-modernized/` - the first by name - from that folder, behind the same watcher as **Play**, so
+  **Ctrl+Alt+End** ends it if it stops answering.
+- **Nothing is downloaded or shipped**, and the row says so. The project had no public build when this launcher
+  was made, so the row reads the folder whenever Options is drawn (`Ready` or `Not installed`), and with no build
+  there it names the folder - which it makes - as the place the build goes. That is the whole install the day one
+  exists: unpack it there, press the row.
+- **Options has fifteen rows**, so the list is 30 px text in 35 px steps from 132: the last row lands at 622 and
+  the hint line and the row's note still fit under it.
+- Tested: `tests/modernized_e2e.sh` (new, in `bash tests/run.sh`) drives the real menu - Down to Options, Return,
+  thirteen Downs, Return - with `tests/stub_game.c` in `mods/sh3-modernized/` as the stand-in build, and the run
+  passes only if the launcher logs `started Silent Hill 3 Modernized`, the watcher ends it, the stub's
+  `stub-survived.txt` was never written and the launcher exits 0. `bash tests/run.sh` passes every step. Not
+  tested: a real Modernized build, which does not exist yet - what the row starts here is that stub - and the box
+  shown when the folder is empty, which is a Windows message box a scripted run cannot answer.
+
 ## 1.13.0 - the over the shoulder camera mod, wired to an Options row
 
 - **Options > Camera mod** works with [ZealotTormunds' Silent Hill 3 Camera

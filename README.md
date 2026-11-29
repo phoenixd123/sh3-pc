@@ -350,6 +350,23 @@ reversible. The mod is ZealotTormunds' work and is not part of this repository: 
 launcher or shipped with it, and the advice in its readme (2D controls, mono audio, realtime shadows off in first
 person) applies as written there.
 
+## Silent Hill 3 Modernized
+
+**Options > Silent Hill 3 Modernized** starts [Silent Hill 3
+Modernized](https://www.dsogaming.com/videotrailer-news/silent-hill-3-fan-remaster-will-add-hd-textures-first-person-mode-path-tracing-new-combat-and-more/),
+Lorean The Gamer's rebuild of the 2003 game on the Hallway Engine, the engine behind his PC port of P.T.: path
+traced lighting, ray-traced shadows, reflections and bounce light, textures at up to four times the detail, up to
+4K with DLSS, an over the shoulder and a first person camera, and reworked combat with free aiming - each of them
+switchable back to the original.
+
+It is a program of its own, not files that go beside `sh3.exe`, so nothing is staged for it and nothing about it is
+downloaded or shipped here: unpack its build into `mods/sh3-modernized/` in the game folder, and the row starts the
+`.exe` in there (the first by name), from that folder, behind the same watcher as **Play** - **Ctrl+Alt+End** ends
+it if it stops answering. The row reads that folder every time the Options screen is drawn, so it says **Ready**
+as soon as a build is there. There was no public build when this launcher was released, so **Not installed** is
+what it says today, with a box naming the folder (which the row makes) - that is where the build goes, and then
+the row starts it as it is.
+
 ## Settings
 
 `sh3.ini`, next to the NRO (every line is optional); the launcher's Options screen sets `resolution` and `cores`:
@@ -459,6 +476,9 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
 - `play_e2e.sh`: the launcher's **Play** row end to end. `tests/stub_game.c` stands in for the copy's `sh3.exe`,
   scripted keys walk the real menu, and the run passes only if Play starts the stub, the watcher registers, the
   kill lands and the launcher exits 0.
+- `modernized_e2e.sh`: the **Silent Hill 3 Modernized** row end to end, with the same stub standing in for a
+  Modernized build in `mods/sh3-modernized/`: thirteen Downs reach the row, Return starts that build from its own
+  folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
 
 Three environment variables exist for those runs: `SH3_CONFIRM=yes|no` answers every yes/no box without a dialog,
 `SH3_REGISTRY_READY=1` stands in for the machine registry entry (writing it needs an administrator prompt), and

@@ -95,6 +95,12 @@ int rt_pcsx2_found(void);
 /* The launcher-only build cannot run the recompiled port, but the imported copy has its own sh3.exe: ask, then
  * start it from the game folder. 1 when it was started. */
 int rt_run_original(void);
+/* Silent Hill 3 Modernized (Lorean The Gamer's rebuild of the game on his P.T. port's Hallway Engine) is a
+ * program of its own, not files that go beside sh3.exe, so the launcher starts it instead of staging it:
+ * rt_modernized_exe says whether a build is in mods/sh3-modernized/ (1, with its path in out), and
+ * rt_run_modernized starts it, from its own folder (1 when it was started). */
+int rt_modernized_exe(char *out, size_t n);
+int rt_run_modernized(void);
 extern int rt_hd_textures;            /* hd= in sh3.ini: mods' texture packs replace the game's textures */
 extern int rt_aniso;                  /* aniso= in sh3.ini: anisotropic filtering, 1 = off */
 extern int rt_ws;                     /* widescreen=0 in sh3.ini: the 4:3 framing, no ThirteenAG fix */
