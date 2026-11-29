@@ -33,12 +33,19 @@ say "camera mod: staging ZealotTormunds' over the shoulder mod beside sh3.exe, a
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/cam_mod_test.c src/mods/cam_mod.c -o "$OUT/cam_mod_test.exe" &&
     (cd "$OUT" && ./cam_mod_test.exe); then :; else bad "cam_mod_test"; fi
 
+say "graphics mod: staging Steam006's PC Fix and a texture pack, and putting the game's files back"
+if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/gfx_mod_test.c src/mods/gfx_mod.c src/mods/cam_mod.c -o "$OUT/gfx_mod_test.exe" &&
+    (cd "$OUT" && ./gfx_mod_test.exe); then :; else bad "gfx_mod_test"; fi
+
 say "watchdog: SH3_WATCH_KILL_MS, Ctrl+Alt+End, a game that ends by itself"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/watchdog_test.c src/runtime/watchdog.c -o "$OUT/watchdog_test.exe" &&
     (cd "$OUT" && ./watchdog_test.exe); then :; else bad "watchdog_test"; fi
 
 say "camera mod: the Options row through the real menu, against a fake game folder"
 if bash tests/camera_mod_e2e.sh; then :; else bad "camera_mod_e2e"; fi
+
+say "graphics mod: the Options row through the real menu, against a fake game folder"
+if bash tests/graphics_mod_e2e.sh; then :; else bad "graphics_mod_e2e"; fi
 
 say "modernized: the Options row starts the build in mods/sh3-modernized/"
 if bash tests/modernized_e2e.sh; then :; else bad "modernized_e2e"; fi

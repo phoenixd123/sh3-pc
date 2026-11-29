@@ -5,6 +5,7 @@
 #include "d3d8.h"
 #include "../mods/mods.h"  /* mods_init: Options > Game folder re-reads mods/ */
 #include "../mods/cam_mod.h" /* Options > Camera mod: the retail game's over the shoulder mod, staged beside sh3.exe */
+#include "../mods/gfx_mod.h" /* Options > Graphics mod: Steam006's PC Fix and a texture pack, staged into the game folder */
 #include "../runtime/win_posix.h"  /* win_confirm: Check this copy asks before it switches folders */
 #include "nexus.h"  /* the Mods screen: the Nexus list and its downloads */
 #include "updater.h" /* Check for updates: the newest release, downloaded and put in place */
@@ -229,6 +230,9 @@ static Opt opts[] = {
     /* The camera the retail sh3.exe gets, which camera= above cannot reach: ZealotTormunds' camera mod, the
      * player's own copy of it, staged by the row. See cam_mod.h. */
     {"Camera mod", "cam_mod", {"0", "1"}, {"Off", "Over the shoulder"}},
+    /* Steam006's PC Fix and a texture pack, the player's own downloads, staged into the game folder by the row.
+     * See gfx_mod.h. */
+    {"Graphics mod", "gfx_mod", {"0", "1"}, {"Off", "PC Fix + textures"}},
     {"Auto update", "autoupdate", {"1", "0"}, {"On", "Off"}},
 #endif
 };
@@ -313,6 +317,20 @@ static void cam_mod_sync(void) {
     if (cam_mod_set(rt_game_dir, on, err, sizeof err)) rt_log("launcher: camera mod %s", on ? "on" : "off");
     else if (err[0]) rt_log("launcher: %s", err);
 }
+
+/* Options > Graphics mod: one switch for Steam006's PC Fix and a texture pack, the player's copies of both in
+ * mods/pc-fix/ and mods/texture-pack/. On stages them in, off puts the game's own files back; like the camera mod
+ * it follows the game folder, whether the row was touched this run or not. */
+static char gfx_note[300];
+
+static void gfx_mod_sync(void) {
+    Opt *o = find_opt("gfx_mod");
+    int on = o && o->cur == 1;
+    char err[300] = "";
+    if (on == gfx_mod_staged(rt_game_dir)) return;
+    if (gfx_mod_set(rt_game_dir, on, err, sizeof err)) rt_log("launcher: graphics mod %s", on ? "on" : "off");
+    else if (err[0]) rt_log("launcher: %s", err);
+}
 #endif
 
 static void ini_load(void) {
@@ -338,6 +356,7 @@ static void ini_load(void) {
 #endif
 #ifdef _WIN32
     cam_mod_sync();  /* cam_mod= follows the game folder, whether the row was touched this run or not */
+    gfx_mod_sync();  /* and gfx_mod= the same, after the camera mod: both replace d3d8.dll */
 #endif
 }
 
@@ -660,12 +679,12 @@ static void draw_options(int sel) {
     for (int i = 0; i < CW * CH; i++) canvas[i] = C_BG;
     glyph_track = 0;
     text_c(96, 46, C_TEXT, "Options");
-    /* 15 rows on Windows (8 settings, six fixed rows, Back): 30 px text in 35 px steps from 132, so the last
-     * lands at 622 and the hint line and the note below it still fit. At the old 36 px text and 56 px steps from
+    /* 16 rows on Windows (9 settings, six fixed rows, Back): 30 px text in 33 px steps from 126, so the last
+     * lands at 621 and the hint line and the note below it still fit. At the old 36 px text and 56 px steps from
      * 190 they reached 806, and Install a mod and Back were drawn past the 720 px canvas - unreachable and
-     * invisible; Silent Hill 3 Modernized is the row that took the last of the room. */
+     * invisible; Silent Hill 3 Modernized took the last of the room, and Graphics mod took another step. */
     for (int i = 0; i < N_ROWS; i++) {
-        int y = 132 + i * 35;
+        int y = 126 + i * 33;
         uint32_t c = i == sel ? C_SEL : C_TEXT;
         if (i == ROW_BACK) { text_c(y + 16, 30, c, "Back"); continue; }
 #ifdef _WIN32
@@ -703,8 +722,8 @@ static void draw_options(int sel) {
         snprintf(v, sizeof v, i == sel ? "< %s >" : "%s", opt_name(&opts[i]));
         text(CW - 140 - text_w(30, v), y, 30, c, v);
     }
-    text_c(664, 20, C_DIM, "Left/Right: change   Enter: pick   Esc: back (saves sh3.ini)");
-    if (row_note) text_c(690, 20, C_DIM, row_note);
+    text_c(656, 20, C_DIM, "Left/Right: change   Enter: pick   Esc: back (saves sh3.ini)");
+    if (row_note) text_c(682, 20, C_DIM, row_note);
 }
 
 /* Fades the canvas in from black, or out to black, then leaves it as it was. Input meanwhile is dropped. */
@@ -832,7 +851,9 @@ static void options(void) {
         if (o && !strcmp(o->key, "cam_mod") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
             char err[300] = "";
             int on = o->cur == 1;
-            if (cam_mod_set(rt_game_dir, on, err, sizeof err))
+            if (on && gfx_mod_staged(rt_game_dir))
+                snprintf(cam_note, sizeof cam_note, "Turn Graphics mod off first: both replace d3d8.dll");
+            else if (cam_mod_set(rt_game_dir, on, err, sizeof err))
                 snprintf(cam_note, sizeof cam_note, on ? "Over the shoulder camera on (F2 in game)"
                                                        : "Camera mod off: the game's own files are back");
             else
@@ -892,6 +913,21 @@ static void options(void) {
                 } else
                     rt_say(err);
             }
+        }
+#endif
+#ifdef _WIN32
+        /* Graphics mod: stage the player's PC Fix and texture pack in, or take them away again. The note says
+         * what happened, including where an empty mods/pc-fix/ and mods/texture-pack/ are. */
+        if (o && !strcmp(o->key, "gfx_mod") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            char err[300] = "";
+            int on = o->cur == 1;
+            if (gfx_mod_set(rt_game_dir, on, err, sizeof err))
+                snprintf(gfx_note, sizeof gfx_note, on ? "Graphics mod on: the PC Fix and the textures are in"
+                                                       : "Graphics mod off: the game's own files are back");
+            else
+                snprintf(gfx_note, sizeof gfx_note, "%s", err[0] ? err : "The graphics mod could not be set up");
+            row_note = gfx_note;
+            rt_log("launcher: %s", gfx_note);
         }
 #endif
 #ifdef _WIN32

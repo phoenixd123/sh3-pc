@@ -5,7 +5,7 @@
 #
 # There is no Silent Hill 3 Modernized to download, so tests/stub_game.c stands in for its build: copied into
 # mods/sh3-modernized/ as modernized.exe, which is what the row looks for. Scripted keys walk the real menu - Down
-# to Options, Return to open it, thirteen more Downs to the fifteenth row, Return - and what is checked is what
+# to Options, Return to open it, fourteen more Downs to the sixteenth row, Return - and what is checked is what
 # the row promises: the build is found in mods/sh3-modernized/, started from that folder, the launcher stays open
 # as the watcher while it runs, SH3_WATCH_KILL_MS ends it, and the launcher exits 0.
 set -u
@@ -34,11 +34,11 @@ printf 'resolution=1280x720\nfullscreen=0\nautoupdate=0\n' > "$OUT/game/sh3.ini"
 game=$(cd "$OUT/game" && { pwd -W 2>/dev/null || pwd; } | sed 's#/#\\#g')
 printf '# written by the launcher: the folder holding sh3.exe and data/\ngame=%s\n' "$game" > "$OUT/launcher/sh3-pc.ini"
 
-# 9 s: the warning screen; 12: Down to Options; 13: Return opens it; then one Down per 0.5 s to the fifteenth row
-# (Resolution ... Install a mod, Silent Hill 3 Modernized), Return.
-KEYS="9:Return,12:Down,13:Return,14.5:Down,15:Down,15.5:Down,16:Down,16.5:Down,17:Down,17.5:Down,18:Down,18.5:Down,19:Down,19.5:Down,20:Down,20.5:Down,21:Return"
+# 9 s: the warning screen; 12: Down to Options; 13: Return opens it; then one Down per 0.5 s to the sixteenth
+# row (Resolution ... Install a mod, Silent Hill 3 Modernized), Return.
+KEYS="9:Return,12:Down,13:Return,14.5:Down,15:Down,15.5:Down,16:Down,16.5:Down,17:Down,17.5:Down,18:Down,18.5:Down,19:Down,19.5:Down,20:Down,20.5:Down,21:Down,22:Return"
 ( cd "$OUT/launcher" && SH3_LAUNCHER=1 SH3_CONFIRM=no SH3_REGISTRY_READY=1 SH3_WATCH_KILL_MS=1500 SH3_KEYS="$KEYS" \
-    timeout -s KILL 34 ./sh3-pc-launcher.exe > run.log 2>&1 )
+    timeout -s KILL 36 ./sh3-pc-launcher.exe > run.log 2>&1 )
 code=$?
 log="$OUT/launcher/run.log"
 

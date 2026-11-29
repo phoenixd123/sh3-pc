@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.15.0 - graphics that work today: Steam006's PC Fix and a texture pack, staged
+
+- **Options > Graphics mod** is one reversible switch for the two graphics downloads the retail game actually
+  takes: [Steam006's Silent Hill 3 PC
+  Fix](https://community.pcgamingwiki.com/files/file/1331-silent-hill-3-pc-fix-by-steam006/) and a texture pack.
+  The fix is the community patch for the 2003 executable - widescreen, the FOV fixes, 4:3 and fullscreen FMVs,
+  the options-menu fix, higher shadow, depth-of-field and inventory resolution, anisotropic filtering, restored
+  audio, the memory-corruption fix - and it installs by copying its files into the game folder. A texture pack is
+  the game's `data/*.arc` files, replaced.
+- **Each download goes where its own readme says.** The player unpacks the fix into `mods/pc-fix/` and the pack
+  into `mods/texture-pack/`; the row copies the fix's files (subfolders included) beside `sh3.exe`, and the
+  pack's `data/` tree over the game's own in `data/`. A pack unpacked flat - loose `.arc` files - goes to `data/`
+  as well. Anything replaced is kept as `<name>.sh3-pc-backup` and listed in `graphics-mod.staged`; **Off**
+  deletes what was copied and restores those backups, byte for byte, leaving the rest of the game folder alone.
+- **Nothing is downloaded or shipped**: both folders are the player's own copies, and the row makes them (and
+  says where the downloads go) when they are empty.
+- **The fix and the camera mod are both a `d3d8.dll`**, so only one can sit beside `sh3.exe`: each row refuses
+  while the other is staged, with a sentence saying to turn it off first, instead of copying one over the other.
+- **`gfx_mod=1` follows the game folder**, like `cam_mod=1`: the staging is applied when the launcher starts and
+  again after Options > Game folder changes it.
+- **Options has sixteen rows**, so the list is 30 px text in 33 px steps from 126: the last row lands at 621 and
+  the hint line and the row's note still fit under it.
+- Tested: `tests/gfx_mod_test.c` (new, in `bash tests/run.sh`) stages a fake game folder - the fix flat and in a
+  subfolder, a pack with `data/` and a loose `.arc` - and checks every byte: the game's own `arc.arc` returns
+  exactly, a file neither download replaces is untouched, the player's copies under `mods/` survive, staging
+  twice keeps the first backup, and the row refuses while the camera mod is staged.
+  `tests/graphics_mod_e2e.sh` (new) drives the real menu - Down to Options, Return, eight Downs, Right, Escape -
+  and checks the fix's `d3d8.dll` and `.ini` beside `sh3.exe`, the pack's `data/arc.arc` with
+  `data/arc.arc.sh3-pc-backup` beside it, `graphics-mod.staged`, and `gfx_mod=1` in `sh3.ini`. `bash tests/run.sh`
+  passes every step, including the camera mod, Modernized and Play runs (Modernized's key script gained the one
+  Down the extra row added). Not tested: the fix and a pack running in the real game, which needs the retail
+  `sh3.exe` and the downloads themselves - what was exercised here is the staging, not their rendering.
+
 ## 1.14.0 - Silent Hill 3 Modernized, started from the launcher
 
 - **Options > Silent Hill 3 Modernized** starts Lorean The Gamer's rebuild of the game (path traced lighting,

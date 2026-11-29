@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.13.0</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.15.0</b> — ported to PC by <b>phoenixd123</b></p>
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
@@ -350,6 +350,27 @@ reversible. The mod is ZealotTormunds' work and is not part of this repository: 
 launcher or shipped with it, and the advice in its readme (2D controls, mono audio, realtime shadows off in first
 person) applies as written there.
 
+### Better graphics, today: the PC Fix and a texture pack
+
+**Options > Graphics mod** stages two graphics downloads into the game folder, and puts the game's own files
+back when it is turned off. Both are the player's own: nothing is downloaded or shipped here.
+
+1. **Steam006's Silent Hill 3 PC Fix** (the fix the community uses for the retail game: widescreen, the FOV and
+   cutscene fixes, 4:3 FMVs, the options-menu fix, higher shadow and depth-of-field resolution, anisotropic
+   filtering, restored audio and more). Download it from
+   [PCGamingWiki](https://community.pcgamingwiki.com/files/file/1331-silent-hill-3-pc-fix-by-steam006/) and unpack
+   its files into `mods/pc-fix/` in the game folder. The row makes that folder the first time it is switched on.
+2. **A texture pack** for the PC release, with its `.arc` files. Unpack it into `mods/texture-pack/` so its
+   `data/` folder is there (`mods/texture-pack/data/arc.arc`, and so on); a flat folder of `.arc` files works too,
+   and those go to `data/`, where the game reads them.
+3. Set **Options > Graphics mod** to **PC Fix + textures**. The fix's files are copied beside `sh3.exe` and the
+   pack's over the game's own in `data/`; anything replaced is kept as `<name>.sh3-pc-backup` and listed in
+   `graphics-mod.staged`. **Off** deletes what was copied and restores those backups, so the switch is reversible.
+
+The fix and the camera mod above are both a `d3d8.dll`, so only one can sit beside `sh3.exe`: turning one on
+while the other is staged says to turn that one off first, instead of copying one over the other. A retail
+`sh3.exe` loads the fix and the pack as the game starts, so Play after setting the row.
+
 ## Silent Hill 3 Modernized
 
 **Options > Silent Hill 3 Modernized** starts [Silent Hill 3
@@ -467,7 +488,7 @@ Windows layer does differently, are in [docs/BUILD-WINDOWS.md](docs/BUILD-WINDOW
 `tests/` holds the checks that need no game files, and one command runs all of them:
 
 ```sh
-bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, ini, watchdog, play
+bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, ini, camera and graphics mod, watchdog, play
 ```
 
 - `modes_test.c`: the display-mode list the game is offered.
@@ -476,8 +497,12 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
 - `play_e2e.sh`: the launcher's **Play** row end to end. `tests/stub_game.c` stands in for the copy's `sh3.exe`,
   scripted keys walk the real menu, and the run passes only if Play starts the stub, the watcher registers, the
   kill lands and the launcher exits 0.
+- `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
+  over the game's own in `data/`, the backups, and Off restoring them byte for byte.
+- `graphics_mod_e2e.sh`: the **Graphics mod** row end to end through the real menu: seven Downs reach it, Right
+  stages both downloads, and the run checks the files, `graphics-mod.staged` and `gfx_mod=1`.
 - `modernized_e2e.sh`: the **Silent Hill 3 Modernized** row end to end, with the same stub standing in for a
-  Modernized build in `mods/sh3-modernized/`: thirteen Downs reach the row, Return starts that build from its own
+  Modernized build in `mods/sh3-modernized/`: fourteen Downs reach the row, Return starts that build from its own
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
 
 Three environment variables exist for those runs: `SH3_CONFIRM=yes|no` answers every yes/no box without a dialog,
