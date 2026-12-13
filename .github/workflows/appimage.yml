@@ -1,0 +1,50 @@
+# Copy this file to .github/workflows/appimage.yml to turn it on. It lives here because a workflow file needs the
+# `workflow` scope on the push token, and a repository token can be given that scope only by its owner.
+name: Linux AppImage
+
+# Builds the Linux launcher and packs it as an AppImage, on a Linux runner because that is the only way to compile
+# it from a machine that is not Linux. The game's own code is not here (it is recompiled from your sh3.exe), so
+# this is the launcher only: Play has nothing to start without a build from your own copy. The file is attached to
+# the release by hand or by a release workflow.
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SDL2, CMake and Ninja
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libsdl2-dev cmake ninja-build file
+
+      - name: Build the launcher (no game code)
+        run: |
+          cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          cmake --build build/linux -j "$(nproc)"
+          file build/linux/sh3
+
+      - name: Make the AppImage
+        run: |
+          curl -fsSL -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+          APPIMAGETOOL=/tmp/appimagetool bash tools/make-appimage.sh
+          ls -l dist/*.AppImage
+
+      - name: Check the file opens
+        run: |
+          file dist/*.AppImage
+          ./dist/*.AppImage --appimage-extract > /dev/null
+          test -x squashfs-root/AppRun && cat squashfs-root/sh3-pc.desktop
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-appimage
+          path: dist/*.AppImage
