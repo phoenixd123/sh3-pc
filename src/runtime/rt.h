@@ -80,7 +80,10 @@ int rt_pick_game_archive(char *out, size_t n);
 #define RT_COPY_OTHER 5     /* something else */
 int rt_pick_copy(char *out, size_t n);
 int rt_check_copy(const char *path, char *dir, size_t n, char *msg, size_t mn);
+#endif
+/* Open a page in the browser: ShellExecute on Windows, nothing elsewhere (rt_core.c). */
 void rt_open_url(const char *url);
+#ifdef _WIN32
 extern int rt_last_pc;                 /* rt_game_path: the disc is the PC installation disc */
 /* A download (the Full-Rip zip of a pre-installed game): unpacked beside itself when it has not been already,
  * then the folder inside that holds sh3.exe and data/ is returned. 0 with a sentence in `err` otherwise. */

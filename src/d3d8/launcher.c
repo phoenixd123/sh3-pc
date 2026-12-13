@@ -792,6 +792,7 @@ static void use_game_dir(const char *dir) {
         row_note = "That folder can no longer be entered";
 }
 
+#ifdef _WIN32  /* the download is unpacked with tar.exe, and the rows that reach this are Windows only */
 static void import_zip(const char *zip) {
     char dir[700], err[700] = "";
     if (rt_import_archive(zip, dir, sizeof dir, err, sizeof err)) {
@@ -800,6 +801,7 @@ static void import_zip(const char *zip) {
     } else
         rt_say(err);
 }
+#endif
 
 /* A path's last dot and the letters after it, e.g. "zip". */
 static int has_ext(const char *p, const char *ext) {
@@ -807,6 +809,7 @@ static int has_ext(const char *p, const char *ext) {
     return n > m && p[n - m - 1] == '.' && !strcasecmp(p + n - m, ext);
 }
 
+#ifdef _WIN32  /* a drop is answered by Check this copy, which is Windows only */
 /* A file or folder dropped on the launcher window: the same answer as Check this copy, acted on when it can be.
  * The point of dragging is not to have to find the row afterwards. */
 static void handle_drop(const char *path) {
@@ -850,6 +853,7 @@ static void handle_drop(const char *path) {
         rt_say(msg);
     if (row_note) rt_log("launcher: %s", row_note);
 }
+#endif
 
 static void options(void) {
     int sel = 0;
@@ -860,11 +864,13 @@ static void options(void) {
         if (dirty) { draw_options(sel); dirty = 0; }
         present(canvas, CW, CH);
         int in = poll_input();
+#ifdef _WIN32
         if (in == IN_DROP) {
             handle_drop(drop_file);
             draw_options(sel);
             continue;
         }
+#endif
         if (in == IN_NONE) continue;
         dirty = 1;
         Opt *o = sel < N_OPTS ? &opts[sel] : NULL;
@@ -1212,12 +1218,14 @@ static void mods_screen(void) {
         if (dirty) { draw_mods(sel); dirty = 0; }
         present(canvas, CW, CH);
         int in = poll_input();
+#ifdef _WIN32
         if (in == IN_DROP) {
             handle_drop(drop_file);
             mods_init();
             dirty = 1;
             continue;
         }
+#endif
         if (nx_list_done != last_list) { last_list = nx_list_done; dirty = 1; }
         if (nx_job_done) {
             char name[128] = "", err[600] = "";
