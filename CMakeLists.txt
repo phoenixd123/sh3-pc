@@ -23,6 +23,8 @@ if(NOT GEN)
   # copy of the game. Play then starts nothing and says so.
   message(STATUS "src/recomp/gen is empty: building the launcher only (run tools/regen.sh for the port itself)")
   target_compile_definitions(sh3 PRIVATE PORT_LAUNCHER_ONLY)
+  # The register model header that rt.h includes; regen.sh normally writes it into src/recomp/gen.
+  target_include_directories(sh3 PRIVATE third_party/xboxrecomp/templates/runtime)
 endif()
 target_include_directories(sh3 PRIVATE third_party/miniz)
 target_include_directories(sh3 PRIVATE src/recomp/gen)
