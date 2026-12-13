@@ -8,9 +8,10 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.16.0</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.16.1</b> — ported to PC by <b>phoenixd123</b></p>
 
-<p align=center><b><a href="https://discord.gg/Wae7g6Tffn">Discord</a></b> — news, ports and help</p>
+<p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
+src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is

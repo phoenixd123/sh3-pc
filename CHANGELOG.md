@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.16.1 - the Discord, in the credits and on the page
+
+- **The credits roll names the Discord**, `discord.gg/Wae7g6Tffn`, after the Instagram line. It is one line in the
+  roll, not a screen of its own, and the menu keeps its single dim line under the title.
+- **The repository page has a Discord badge** under the version, and the repository's description and topics say
+  what it is, so the page answers "where do I ask" without a paragraph in the readme.
+- Nothing else changed: same launcher, same Options, same Linux and AppImage scripts.
+
 ## 1.16.0 - a guided graphics import, a Discord, and a Linux build with an AppImage
 
 - **Drop the graphics downloads on the window.** A `.zip` holding Steam006's PC Fix is unpacked into
