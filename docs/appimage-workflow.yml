@@ -1,3 +1,5 @@
+# Copy this file to .github/workflows/appimage.yml to turn it on. It lives here because a workflow file needs the
+# `workflow` scope on the push token, and a repository token can be given that scope only by its owner.
 name: Linux AppImage
 
 # Builds the Linux launcher and packs it as an AppImage, on a Linux runner because that is the only way to compile

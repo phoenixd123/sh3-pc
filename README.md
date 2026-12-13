@@ -500,6 +500,10 @@ Nothing here has been compiled or run on Linux for this release: the build scrip
 from the tree's own Linux branch (`src/runtime` and the launcher are portable C), and were checked by building the
 AppDir, not by playing the game. If a step fails, the Discord is the place to say so.
 
+`.github/workflows/appimage.yml` builds the AppImage on Ubuntu and uploads it as an artifact; the same file sits
+in [docs/appimage-workflow.yml](docs/appimage-workflow.yml) until it is switched on (a workflow file needs the
+`workflow` scope, which only the repository's owner can give the push token).
+
 ## Building
 
 You need the game (step 1 of [Getting it running on Windows](#getting-it-running-on-windows)): the code generator
