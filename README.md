@@ -8,7 +8,9 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.15.0</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.16.0</b> — ported to PC by <b>phoenixd123</b></p>
+
+<p align=center><b><a href="https://discord.gg/Wae7g6Tffn">Discord</a></b> — news, ports and help</p>
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
@@ -127,7 +129,8 @@ this port's Options fix instead.
   letterbox, and menus and HUD stay in a centered 4:3 area.
 - **Controller**: Nintendo's layout (A confirms, B cancels), remappable in Options > Button Config.
 - **Shader cache**: shaders are compiled once and kept on the SD card, so areas only stutter the first time.
-- Also builds for Linux (x86-64), which is where most of the debugging happens, and for **Windows** x86-64
+- **Linux**: the port builds for x86-64 with `tools/build-linux.sh`, and `tools/make-appimage.sh` packs it into
+  one file ([Linux and AppImage](#linux-and-appimage)); Windows x86-64 has its own page
   ([docs/BUILD-WINDOWS.md](docs/BUILD-WINDOWS.md)).
 - **Mods**: a `mods/` folder next to the game, with loose-file overrides for any file the game reads and **HD
   texture packs** ([MODDING.md](MODDING.md)). No game content ships with them; a pack is built from your own copy
@@ -358,14 +361,19 @@ back when it is turned off. Both are the player's own: nothing is downloaded or 
 1. **Steam006's Silent Hill 3 PC Fix** (the fix the community uses for the retail game: widescreen, the FOV and
    cutscene fixes, 4:3 FMVs, the options-menu fix, higher shadow and depth-of-field resolution, anisotropic
    filtering, restored audio and more). Download it from
-   [PCGamingWiki](https://community.pcgamingwiki.com/files/file/1331-silent-hill-3-pc-fix-by-steam006/) and unpack
-   its files into `mods/pc-fix/` in the game folder. The row makes that folder the first time it is switched on.
-2. **A texture pack** for the PC release, with its `.arc` files. Unpack it into `mods/texture-pack/` so its
-   `data/` folder is there (`mods/texture-pack/data/arc.arc`, and so on); a flat folder of `.arc` files works too,
-   and those go to `data/`, where the game reads them.
-3. Set **Options > Graphics mod** to **PC Fix + textures**. The fix's files are copied beside `sh3.exe` and the
-   pack's over the game's own in `data/`; anything replaced is kept as `<name>.sh3-pc-backup` and listed in
+   [PCGamingWiki](https://community.pcgamingwiki.com/files/file/1331-silent-hill-3-pc-fix-by-steam006/) and drop
+   the `.zip` on the launcher window: its files are unpacked into `mods/pc-fix/` in the game folder, with a folder
+   the archive wraps them in (`PC_Fix_2.9/`) stripped. Unpacking them there by hand works too.
+2. **A texture pack** for the PC release. Drop its `.zip` as well: its `data/` tree is unpacked into
+   `mods/texture-pack/`, and a flat folder of `.arc` files is fine - those go to `data/`, where the game reads
+   them. A `.7z` or `.rar` is not read here: unpack it with 7-Zip first, and the launcher says so if one is
+   dropped. Dropping a newer download replaces the one before it rather than adding its files to the old ones.
+3. Set **Options > Graphics mod** to **On**. The fix's files are copied beside `sh3.exe` and the pack's over the
+   game's own in `data/`; anything replaced is kept as `<name>.sh3-pc-backup` and listed in
    `graphics-mod.staged`. **Off** deletes what was copied and restores those backups, so the switch is reversible.
+   The row itself says what it found - `PC Fix + 14 textures`, or `PC Fix (no d3d8.dll)` - and adds
+   `(2 not in data/)` when the pack has an `.arc` the game has no file of its own to replace, which means a pack
+   for another version or one unpacked into the wrong shape.
 
 The fix and the camera mod above are both a `d3d8.dll`, so only one can sit beside `sh3.exe`: turning one on
 while the other is staged says to turn that one off first, instead of copying one over the other. A retail
@@ -458,6 +466,39 @@ The launcher updates itself from this repository's releases. It asks `api.github
 For a test run, `SH3_UPDATE_API` points the check at another address (a local stand-in is in
 `build/mock_update.py`) and `SH3_UPDATE_DRYRUN=1` writes the install script without starting it.
 
+## Linux and AppImage
+
+The port builds on Linux x86-64 from your own copy of the game, and the launcher is the same one Windows gets —
+Resolution, Window, Game threads, Widescreen, Filter and Camera, with the game's own menu sounds. Two commands:
+
+```sh
+bash tools/regen.sh          # once, from your own game/sh3.exe
+tools/build-linux.sh         # -> build/linux/sh3
+build/linux/sh3 "/path/to/Silent Hill 3"
+```
+
+`tools/build-linux.sh` needs CMake, Ninja, a C compiler and SDL2's development files, and says which one is
+missing if it is.
+
+**An AppImage** is one file that carries the port:
+
+```sh
+tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
+# -> dist/sh3-pc-1.16.0-x86_64.AppImage
+```
+
+- The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
+  executable, so `AppRun` runs a copy of it from `~/.local/share/sh3-pc` (`SH3_HOME` moves it). That is also where
+  `sh3-pc.ini` lives, so the game folder is remembered between runs.
+- **The first run asks for the game folder** with zenity or kdialog, when neither a folder argument nor a saved
+  one is there.
+- `LINUXDEPLOY=/path/to/linuxdeploy` bundles SDL2 into the AppImage; without it the AppImage uses the SDL2 the
+  system has. `appimagetool` makes the file, and `--appdir-only` stops after `build/AppDir` for another packer.
+
+Nothing here has been compiled or run on Linux for this release: the build script and the AppImage recipe come
+from the tree's own Linux branch (`src/runtime` and the launcher are portable C), and were checked by building the
+AppDir, not by playing the game. If a step fails, the Discord is the place to say so.
+
 ## Building
 
 You need the game (step 1 of [Getting it running on Windows](#getting-it-running-on-windows)): the code generator
@@ -498,9 +539,15 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   scripted keys walk the real menu, and the run passes only if Play starts the stub, the watcher registers, the
   kill lands and the launcher exits 0.
 - `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
-  over the game's own in `data/`, the backups, and Off restoring them byte for byte.
+  over the game's own in `data/`, the backups, and Off restoring them byte for byte. It also checks what the row
+  reports it found, that a staged pack does not count its own copied `.arc` as the game's, that a fix without its
+  `d3d8.dll` is flagged, and that a `.7z` is refused with the 7-Zip sentence.
 - `graphics_mod_e2e.sh`: the **Graphics mod** row end to end through the real menu: seven Downs reach it, Right
   stages both downloads, and the run checks the files, `graphics-mod.staged` and `gfx_mod=1`.
+- `gfx_import_e2e.sh`: the two downloads dropped on the real launcher window: the PC Fix inside a wrapper folder
+  is unpacked into `mods/pc-fix/` with the wrapper stripped and the Mac junk skipped, the pack into
+  `mods/texture-pack/`, and a `.7z` is refused in one sentence. The run then stages what was imported and checks
+  the row's line, including the `.arc` the game has no copy of.
 - `modernized_e2e.sh`: the **Silent Hill 3 Modernized** row end to end, with the same stub standing in for a
   Modernized build in `mods/sh3-modernized/`: fourteen Downs reach the row, Return starts that build from its own
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
@@ -561,7 +608,7 @@ To make a mod, see [MODDING.md](MODDING.md).
 | --- | --- |
 | `SH3_KEYS="22:Return,30:Down+2"` | scripted key presses (seconds, key, optional hold); the window is hidden and the real keyboard ignored |
 | `SH3_SHOW=1` | keep the window visible during a scripted run |
-| `SH3_SHOT=dir`, `SH3_SHOT_EVERY=n` | dump frames as PPM (`tools/ppm2png.py`) |
+| `SH3_SHOT=dir`, `SH3_SHOT_EVERY=n` | dump frames as PPM (`tools/ppm2png.py`); in the launcher it keeps the latest screen in `menu.ppm` instead |
 | `SH3_STATS=1` | frame rate and guest heap |
 | `SH3_TRACE=1` | log every bridged Windows call |
 | `SH3_PEEK=va,...` / `SH3_POKE=frame:va=value` | log guest dwords every 60 frames / write one |
@@ -587,6 +634,9 @@ credited there.
 - **[devkitPro](https://devkitpro.org) and [switchbrew](https://github.com/switchbrew/libnx)**, SDL2, Mesa.
 - **[stb](https://github.com/nothings/stb)** (public domain): `stb_image` and `stb_image_write`, for the mod
   system's PNGs.
+
+The port's Discord is **[discord.gg/Wae7g6Tffn](https://discord.gg/Wae7g6Tffn)**: news, the other ports and help
+with a setup. The launcher's menu links it.
 
 ## Legal
 

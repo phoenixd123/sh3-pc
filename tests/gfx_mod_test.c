@@ -19,9 +19,7 @@
 #define RMDIR(p) rmdir(p)
 #endif
 
-int gfx_mod_have(const char *game);
-int gfx_mod_staged(const char *game);
-int gfx_mod_set(const char *game, int on, char *note, size_t nn);
+#include "../src/mods/gfx_mod.h"
 
 void rt_log(const char *fmt, ... ) { (void)fmt; }  /* gfx_mod.c's log: this test reads the files instead */
 
@@ -99,6 +97,9 @@ int main(void) {
 
     /* Turning it on with nothing unpacked makes both folders and says where the downloads go, without touching
      * the game folder. */
+    char st[160];
+    gfx_mod_status(GAME, st, sizeof st);
+    CHECK(!strcmp(st, "nothing in mods/"), "the row does not say the two folders are empty");
     CHECK(!gfx_mod_set(GAME, 1, note, sizeof note), "turning it on without any files succeeded");
     CHECK(strstr(note, "mods/pc-fix") && strstr(note, "mods/texture-pack"), "the note does not name both folders");
     CHECK(!is_file(GAME "/graphics-mod.staged"), "a manifest was written for downloads that are not there");
@@ -115,6 +116,17 @@ int main(void) {
     put(GAME "/mods/texture-pack/loose.arc", "a flat pack's arc");
     CHECK(gfx_mod_have(GAME), "the unpacked downloads are not detected");
 
+    /* What the row says it found: the fix has its d3d8.dll, the pack's two .arc files count, and one of them has
+     * no file of the game's own to replace - the check that a pack is for this release. */
+    GfxFound f;
+    gfx_mod_find(GAME, &f);
+    CHECK(f.fix_files == 3 && f.fix_dll == 1, "the fix's files are not counted");
+    CHECK(f.tex_files == 2 && f.tex_arcs == 2, "the pack's .arc files are not counted");
+    CHECK(f.tex_new == 1, "the loose .arc is not reported as one the game has no file for");
+    gfx_mod_status(GAME, st, sizeof st);
+    CHECK(strstr(st, "PC Fix") && strstr(st, "2 textures") && strstr(st, "1 not in data/"),
+          "the row's line does not name what it found and what does not match");
+
     CHECK(gfx_mod_set(GAME, 1, note, sizeof note), note);
     CHECK(gfx_mod_staged(GAME), "no manifest after staging");
     CHECK(!strcmp(slurp(GAME "/d3d8.dll"), "the pc fix"), "the fix's dll is not beside sh3.exe");
@@ -129,6 +141,8 @@ int main(void) {
     CHECK(gfx_mod_set(GAME, 1, note, sizeof note), "staging twice failed");
     CHECK(!strcmp(slurp(GAME "/data/arc.arc.sh3-pc-backup"), "the game's own arc"),
           "staging twice overwrote the backup");
+    gfx_mod_find(GAME, &f);
+    CHECK(f.tex_new == 1, "a staged pack counts its own copied .arc as one of the game's");
 
     /* The other d3d8.dll wrapper is staged: the row refuses instead of copying one over the other. */
     CHECK(gfx_mod_set(GAME, 0, note, sizeof note), note);
@@ -150,6 +164,21 @@ int main(void) {
     CHECK(!strcmp(slurp(GAME "/sh3.ini"), "resolution=1280x720\n"), "a file neither download replaces changed");
     CHECK(is_file(GAME "/mods/texture-pack/data/arc.arc"), "turning it off deleted the player's own copy");
     CHECK(gfx_mod_set(GAME, 0, note, sizeof note), "turning it off twice failed");
+    gfx_mod_status(GAME, st, sizeof st);
+    CHECK(strstr(st, "PC Fix") && strstr(st, "1 not in data/"), "the row's line changed after turning it off");
+
+    /* A fix without its d3d8.dll does nothing: the row says so instead of claiming the PC Fix is there. */
+    remove(GAME "/mods/pc-fix/d3d8.dll");
+    gfx_mod_status(GAME, st, sizeof st);
+    CHECK(strstr(st, "no d3d8.dll"), "a fix without its d3d8.dll is not flagged");
+
+    /* A .7z or .rar is refused in one sentence, and nothing is written. */
+    char what[200] = "";
+    note[0] = 0;
+    CHECK(gfx_mod_import(GAME, "some-mod.7z", what, sizeof what, note, sizeof note) == GFX_IMPORT_REFUSED,
+          "a .7z was not refused");
+    CHECK(strstr(note, "7-Zip") != NULL, "the refusal does not say what to do with a .7z");
+    CHECK(!strcmp(st, gfx_mod_status(GAME, st, sizeof st) ? st : ""), "");
 
     /* No game folder at all: the row says so instead of writing anywhere. */
     CHECK(!gfx_mod_set("", 1, note, sizeof note), "an empty game folder was staged");

@@ -200,7 +200,14 @@ int win_pick_file(const char *title, const char *start, const char *filter, char
     return GetOpenFileNameA(&ofn) ? 1 : 0;
 }
 
-void win_message(const char *title, const char *text) { MessageBoxA(NULL, text, title, MB_OK | MB_ICONINFORMATION); }
+void win_message(const char *title, const char *text) {
+    /* Testing: SH3_CONFIRM answers the boxes too, so a scripted run does not stop on one and wait to be killed. */
+    if (getenv("SH3_CONFIRM")) {
+        rt_log("message: %.70s", text);
+        return;
+    }
+    MessageBoxA(NULL, text, title, MB_OK | MB_ICONINFORMATION);
+}
 
 /* Testing: SH3_CONFIRM=yes or no answers every yes/no box without one, so a scripted run (SH3_KEYS) can walk the
  * menu and the Play path's own prompts end to end (tests/play_e2e.sh). */

@@ -102,8 +102,29 @@ static uint32_t *decode(const uint8_t *bmp, const uint8_t *end, int *w, int *h) 
 static GLuint tex, fbo;
 static int tex_w, tex_h;
 
+/* Debugging: SH3_SHOT=dir keeps the launcher's latest screen in dir/menu.ppm, written every 20th frame, the same
+ * variable the game's frames are dumped with (d3d8.c). tools/ppm2png.py turns it into a PNG. */
+static void shot_if_asked(const uint32_t *px, int w, int h) {
+    const char *dir = getenv("SH3_SHOT");
+    static int n, said;
+    char path[700];
+    FILE *f;
+    if (!dir || !*dir || (n++ % 20)) return;
+    snprintf(path, sizeof path, "%s/menu.ppm", dir);
+    if (!(f = fopen(path, "wb"))) return;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int i = 0; i < w * h; i++) {
+        unsigned char b[3] = {(unsigned char)(px[i] & 0xFF), (unsigned char)((px[i] >> 8) & 0xFF),
+                              (unsigned char)((px[i] >> 16) & 0xFF)};
+        fwrite(b, 1, 3, f);
+    }
+    fclose(f);
+    if (!said) rt_log("launcher: writing the screen to %s", path), said = 1;
+}
+
 /* Uploads w x h RGBA rows (row 0 at the top) and shows them letterboxed. */
 static void present(const uint32_t *px, int w, int h) {
+    shot_if_asked(px, w, h);
     if (w != tex_w || h != tex_h) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
         tex_w = w;
@@ -232,7 +253,7 @@ static Opt opts[] = {
     {"Camera mod", "cam_mod", {"0", "1"}, {"Off", "Over the shoulder"}},
     /* Steam006's PC Fix and a texture pack, the player's own downloads, staged into the game folder by the row.
      * See gfx_mod.h. */
-    {"Graphics mod", "gfx_mod", {"0", "1"}, {"Off", "PC Fix + textures"}},
+    {"Graphics mod", "gfx_mod", {"0", "1"}, {"Off", "On"}},
     {"Auto update", "autoupdate", {"1", "0"}, {"On", "Off"}},
 #endif
 };
@@ -516,6 +537,8 @@ static void draw_menu(int sel) {
     for (int i = 0; i < CW * CH; i++) canvas[i] = C_BG;
     if (logo_px) image(logo_px, logo_w, logo_h, (CW - 800) / 2, 170, 800, 800 * logo_h / logo_w);
     text_c(320, 32, C_DIM, PORT_NAME);
+    /* Where the port is talked about: the Discord, on the menu, so it is found without the readme. */
+    text_c(378, 20, C_DIM, "DISCORD  discord.gg/Wae7g6Tffn");
     for (int i = 0; i < N_ITEMS; i++) text_c(440 + i * 54, 44, i == sel ? C_SEL : C_TEXT, menu_items[i]);
 #ifdef _WIN32
     if (upd_state == 3) text_c(700, 22, C_SEL, upd_banner);
@@ -721,6 +744,15 @@ static void draw_options(int sel) {
         char v[64];
         snprintf(v, sizeof v, i == sel ? "< %s >" : "%s", opt_name(&opts[i]));
         text(CW - 140 - text_w(30, v), y, 30, c, v);
+#ifdef _WIN32
+        /* Graphics mod: what the two folders hold right now, so an empty one or a pack the game has no file for
+         * is said on the row itself, before it is switched on. */
+        if (!strcmp(opts[i].key, "gfx_mod")) {
+            char found[160];
+            gfx_mod_status(rt_game_dir, found, sizeof found);
+            text(490, y, 30, C_DIM, found);
+        }
+#endif
     }
     text_c(656, 20, C_DIM, "Left/Right: change   Enter: pick   Esc: back (saves sh3.ini)");
     if (row_note) text_c(682, 20, C_DIM, row_note);
@@ -766,10 +798,31 @@ static void import_zip(const char *zip) {
         rt_say(err);
 }
 
+/* A path's last dot and the letters after it, e.g. "zip". */
+static int has_ext(const char *p, const char *ext) {
+    size_t n = strlen(p), m = strlen(ext);
+    return n > m && p[n - m - 1] == '.' && !strcasecmp(p + n - m, ext);
+}
+
 /* A file or folder dropped on the launcher window: the same answer as Check this copy, acted on when it can be.
  * The point of dragging is not to have to find the row afterwards. */
 static void handle_drop(const char *path) {
     char dir[700], msg[1200], err[700] = "";
+    /* A graphics download: the PC Fix or a texture pack, unpacked into mods/pc-fix/ or mods/texture-pack/ by what
+     * its files are, with a wrapper folder stripped. A .7z or .rar is refused in one sentence instead of being
+     * opened as a zip; an archive that is not a graphics mod falls through to the rows that handle it. */
+    if (has_ext(path, "zip") || has_ext(path, "7z") || has_ext(path, "rar")) {
+        char what[220], gerr[400] = "";
+        int g = gfx_mod_import(rt_game_dir, path, what, sizeof what, gerr, sizeof gerr);
+        if (g > 0 || g == GFX_IMPORT_REFUSED) {
+            static char note[260];
+            snprintf(note, sizeof note, "%s", g > 0 ? what : gerr);
+            row_note = note;
+            rt_say(note);
+            rt_log("launcher: %s", note);
+            return;
+        }
+    }
     int kind = rt_check_copy(path, dir, sizeof dir, msg, sizeof msg);
     row_note = NULL;
     if (kind == RT_COPY_GAME) {
@@ -919,12 +972,17 @@ static void options(void) {
         /* Graphics mod: stage the player's PC Fix and texture pack in, or take them away again. The note says
          * what happened, including where an empty mods/pc-fix/ and mods/texture-pack/ are. */
         if (o && !strcmp(o->key, "gfx_mod") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
-            char err[300] = "";
+            char err[300] = "", found[160];
             int on = o->cur == 1;
-            if (gfx_mod_set(rt_game_dir, on, err, sizeof err))
-                snprintf(gfx_note, sizeof gfx_note, on ? "Graphics mod on: the PC Fix and the textures are in"
-                                                       : "Graphics mod off: the game's own files are back");
-            else
+            if (gfx_mod_set(rt_game_dir, on, err, sizeof err)) {
+                /* What went in, and the check that the pack's .arc files are ones the game has: a pack for another
+                 * version says so here rather than looking installed and changing nothing. */
+                if (on) {
+                    gfx_mod_status(rt_game_dir, found, sizeof found);
+                    snprintf(gfx_note, sizeof gfx_note, "Graphics mod on: %s", found);
+                } else
+                    snprintf(gfx_note, sizeof gfx_note, "Graphics mod off: the game's own files are back");
+            } else
                 snprintf(gfx_note, sizeof gfx_note, "%s", err[0] ? err : "The graphics mod could not be set up");
             row_note = gfx_note;
             rt_log("launcher: %s", gfx_note);

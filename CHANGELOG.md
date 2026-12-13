@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.16.0 - a guided graphics import, a Discord, and a Linux build with an AppImage
+
+- **Drop the graphics downloads on the window.** A `.zip` holding Steam006's PC Fix is unpacked into
+  `mods/pc-fix/` and one holding a texture pack into `mods/texture-pack/`, by what its files are, with a wrapper
+  folder (`PC_Fix_2.9/`, `SH3 HD/`) stripped and Mac junk skipped. A newer download replaces the one before it,
+  so files from two packs are never staged together. A `.7z` or `.rar` is refused in one sentence, with what to do
+  instead. A zip with `sh3.exe`, a root `mod.ini` or a `files/` tree is not a graphics mod and still goes to the
+  mod installer.
+- **The Graphics mod row says what it found**: `PC Fix + 14 textures`, `PC Fix (no d3d8.dll)`, `PC Fix only`, or
+  `nothing in mods/`, plus `(2 not in data/)` when the pack has an `.arc` the game has no file of its own to
+  replace - a pack for another version, or one unpacked into the wrong shape.
+- **The menu shows the Discord**: `discord.gg/Wae7g6Tffn`, under the title, where news and help are.
+- **Linux**: `tools/build-linux.sh` builds the port from your own copy (`build/linux/sh3`), and says which
+  package is missing when something is.
+- **AppImage**: `tools/make-appimage.sh` (or `tools/build-linux.sh --appimage`) packs that build into one file.
+  The inside of an AppImage is read only and the port keeps its settings, saves and shader cache beside its own
+  executable, so `AppRun` runs a copy from `~/.local/share/sh3-pc` (`SH3_HOME` moves it) and asks for the game
+  folder once with zenity or kdialog. `LINUXDEPLOY` bundles SDL2; `--appdir-only` stops at `build/AppDir`.
+- **`SH3_SHOT=dir` now also works in the launcher**, keeping its latest screen in `dir/menu.ppm`, which is what
+  the menu picture in this release was made from.
+- Tested: `bash tests/run.sh` passes every step, including the new drop import, the row's status line and the
+  AppDir build of the AppImage recipe (`--appdir-only`, checked on Windows with a stub binary).
+  **Not tested**: the Linux build and the AppImage were not compiled or run - there is no Linux machine here -
+  and the `d3d8.dll` graphics downloads were staged, not seen rendering in the retail game.
+
 ## 1.15.0 - graphics that work today: Steam006's PC Fix and a texture pack, staged
 
 - **Options > Graphics mod** is one reversible switch for the two graphics downloads the retail game actually
