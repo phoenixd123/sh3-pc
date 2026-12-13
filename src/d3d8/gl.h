@@ -3,9 +3,18 @@
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 
-/* glClipControl is GL 4.5, and a few SDL_opengl.h copies stop their typedefs before it (Ubuntu's libsdl2-dev
- * does), so it gets a private type instead of PFNGLCLIPCONTROLPROC. */
+/* glClipControl is GL 4.5, and a few SDL_opengl.h copies stop before it (Ubuntu's libsdl2-dev does), so it and
+ * its two enums are spelled out here. */
 typedef void (APIENTRY *sh3_pfn_glClipControl)(GLenum, GLenum);
+#ifndef GL_LOWER_LEFT
+#define GL_LOWER_LEFT 0x8CA1
+#endif
+#ifndef GL_UPPER_LEFT
+#define GL_UPPER_LEFT 0x8CA2
+#endif
+#ifndef GL_ZERO_TO_ONE
+#define GL_ZERO_TO_ONE 0x935F
+#endif
 
 /* GL 1.x entry points are typed from SDL_opengl.h's prototypes and loaded like the rest: the Switch
  * has no libGL to link them from. */
