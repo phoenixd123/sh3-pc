@@ -7,6 +7,9 @@
 
 void xbe_entry_point(void) { rt_fatal("this build has no game code: run tools/regen.sh for the port itself"); }
 recomp_func_t recomp_lookup(uint32_t va) { (void)va; return NULL; }
+recomp_func_t recomp_lookup_manual(uint32_t va) { (void)va; return NULL; }
+/* src/game/sh3.c: hooks into the game's own code, which is not in this build. */
+void game_init(void) {}
 int recomp_dispatch_init(void) { return 0; }  /* no flat table was built: 0, the search path, with nothing in it */
 
 /* src/game/sh3.c's replacements by address call their lifted originals; that file is not in this build. */
