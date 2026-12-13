@@ -19,16 +19,20 @@ if(NOT WIN32)
   # The Windows side of win_posix.h: SRW locks, condition variables and a dirent over the CRT.
   list(REMOVE_ITEM RT ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/win_posix.c)
 endif()
-
-add_executable(sh3 ${GEN} ${RT} ${MINIZ})
-
+set(LAUNCHER_STUBS "")
 if(NOT GEN)
   # No recompiled game code: the launcher-only build, which is what the release is and what CI can build without a
   # copy of the game. Play then starts nothing and says so.
   message(STATUS "src/recomp/gen is empty: building the launcher only (run tools/regen.sh for the port itself)")
-  target_compile_definitions(sh3 PRIVATE PORT_LAUNCHER_ONLY)
   # src/game/sh3.c replaces game functions by address and calls their lifted originals: both are in gen.
   list(REMOVE_ITEM RT ${CMAKE_CURRENT_SOURCE_DIR}/src/game/sh3.c)
+  set(LAUNCHER_STUBS src/launcher_stubs.c)
+endif()
+
+add_executable(sh3 ${GEN} ${RT} ${MINIZ} ${LAUNCHER_STUBS})
+
+if(NOT GEN)
+  target_compile_definitions(sh3 PRIVATE PORT_LAUNCHER_ONLY)
   # The register model header that rt.h includes; regen.sh normally writes it into src/recomp/gen.
   target_include_directories(sh3 PRIVATE third_party/xboxrecomp/templates/runtime)
 endif()
