@@ -485,7 +485,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.16.0-x86_64.AppImage
+# -> dist/sh3-pc-1.16.1-x86_64.AppImage
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -496,13 +496,13 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
 - `LINUXDEPLOY=/path/to/linuxdeploy` bundles SDL2 into the AppImage; without it the AppImage uses the SDL2 the
   system has. `appimagetool` makes the file, and `--appdir-only` stops after `build/AppDir` for another packer.
 
-Nothing here has been compiled or run on Linux for this release: the build script and the AppImage recipe come
-from the tree's own Linux branch (`src/runtime` and the launcher are portable C), and were checked by building the
-AppDir, not by playing the game. If a step fails, the Discord is the place to say so.
-
-`.github/workflows/appimage.yml` builds the AppImage on Ubuntu and uploads it as an artifact; the same file sits
-in [docs/appimage-workflow.yml](docs/appimage-workflow.yml) until it is switched on (a workflow file needs the
-`workflow` scope, which only the repository's owner can give the push token).
+**The releases have a launcher AppImage**: `sh3-pc-1.16.1-x86_64.AppImage` on the
+[releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
+[.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
+first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play has nothing to start
+until you make the port from your copy with `tools/regen.sh`. The file was built and unpacked by CI, not played -
+there is no Linux machine in front of this project, so your first run is its first real run. Say how it went on the
+Discord.
 
 ## Building
 
@@ -564,8 +564,8 @@ Three environment variables exist for those runs: `SH3_CONFIRM=yes|no` answers e
 ### Steam Deck
 
 The Deck plays Windows games through Proton, and this launcher is a Windows program, so **the release zip is the
-Deck build**: no separate download. There is no native Linux build of the launcher - the game it starts is a
-Windows executable anyway, and Proton is how that runs.
+Deck build**: no separate download. The AppImage is for native Linux, and the game it starts is a Windows
+executable anyway, so Proton stays the way the game runs on a Deck.
 
 1. In Desktop Mode, copy `sh3-pc-launcher-1.8.0-win64.zip` and your Full-Rip zip to the Deck, e.g.
    `~/Games/Silent Hill 3/`. Unzip the launcher there.
@@ -585,9 +585,9 @@ window is 1280x720, so a 1280x800 Deck screen shows thin bars top and bottom. Wi
 are in Options; the fog settings behind the burning hallway belong to the game's own executable, not to a
 launcher.
 
-The release zip is still the **Windows launcher only** - it contains no game code. The recompiled port in
-`src/` also builds natively on Linux (`cmake -S . -B build/linux -G Ninja`), but nothing here has been run on a
-Deck or under Proton, and there is no prebuilt Linux launcher.
+The release zip is still the **Windows launcher only** - it contains no game code, and neither does the AppImage.
+The recompiled port in `src/` also builds natively on Linux (`cmake -S . -B build/linux -G Ninja`), but nothing here
+has been run on a Deck or under Proton.
 
 To make a mod, see [MODDING.md](MODDING.md).
 

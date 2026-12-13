@@ -6,7 +6,11 @@
   roll, not a screen of its own, and the menu keeps its single dim line under the title.
 - **The repository page has a Discord badge** under the version, and the repository's description and topics say
   what it is, so the page answers "where do I ask" without a paragraph in the readme.
-- Nothing else changed: same launcher, same Options, same Linux and AppImage scripts.
+- **The release has a launcher AppImage**: `sh3-pc-1.16.1-x86_64.AppImage`, built on Ubuntu by
+  `.github/workflows/appimage.yml` and attached to this release. It is the launcher only, with SDL2 inside it. The
+  tree also compiles for Linux for the first time: the launcher, the runtime and the mod code now build without a
+  Windows header or a lifted game, which is what the AppImage needed.
+- Nothing else changed: same launcher, same Options.
 
 ## 1.16.0 - a guided graphics import, a Discord, and a Linux build with an AppImage
 
