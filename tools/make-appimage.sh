@@ -29,6 +29,14 @@ install -Dm644 assets/icon.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/sh3
 ln -sf usr/share/icons/hicolor/512x512/apps/sh3-pc.png "$APPDIR/sh3-pc.png"
 ln -sf usr/bin/sh3 "$APPDIR/sh3-pc"
 
+# SDL2 from the system, so the file runs where SDL2 is not installed. linuxdeploy does the same and more.
+for so in /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 /usr/lib64/libSDL2-2.0.so.0 /usr/lib/libSDL2-2.0.so.0; do
+    if [ -f "$so" ]; then
+        install -Dm644 "$so" "$APPDIR/usr/lib/$(basename "$so")"
+        echo "bundled $so"
+    fi
+done
+
 cat > "$APPDIR/sh3-pc.desktop" <<'DESKTOP'
 [Desktop Entry]
 Type=Application
@@ -47,6 +55,8 @@ cat > "$APPDIR/AppRun" <<'APPRUN'
 set -eu
 HERE=$(dirname "$(readlink -f "$0")")
 DATA=${SH3_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/sh3-pc}
+LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH
 mkdir -p "$DATA"
 if [ ! -x "$DATA/sh3" ] || ! cmp -s "$HERE/usr/bin/sh3" "$DATA/sh3" 2>/dev/null; then
     cp "$HERE/usr/bin/sh3" "$DATA/sh3"

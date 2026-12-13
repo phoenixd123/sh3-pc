@@ -17,6 +17,13 @@ file(GLOB RT CONFIGURE_DEPENDS src/runtime/*.c src/win32/*.c src/d3d8/*.c src/ga
 file(GLOB MINIZ CONFIGURE_DEPENDS third_party/miniz/*.c)
 
 add_executable(sh3 ${GEN} ${RT} ${MINIZ})
+
+if(NOT GEN)
+  # No recompiled game code: the launcher-only build, which is what the release is and what CI can build without a
+  # copy of the game. Play then starts nothing and says so.
+  message(STATUS "src/recomp/gen is empty: building the launcher only (run tools/regen.sh for the port itself)")
+  target_compile_definitions(sh3 PRIVATE PORT_LAUNCHER_ONLY)
+endif()
 target_include_directories(sh3 PRIVATE third_party/miniz)
 target_include_directories(sh3 PRIVATE src/recomp/gen)
 # Lifted code relies on wrapping arithmetic and type punning through guest memory.
