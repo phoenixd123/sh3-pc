@@ -24,6 +24,7 @@
 #define GFX_MKDIR(p) mkdir((p), 0777)
 #endif
 #include <dirent.h>
+#include <unistd.h>  /* unlink, rmdir */
 #include <sys/types.h>
 
 /* rt_core.c's log. Declared here rather than through rt.h: that header's WINAPI macro collides with windows.h. */

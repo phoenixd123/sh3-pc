@@ -960,6 +960,7 @@ static int same_path(const char *a, const char *b) {
     return !strcasecmp(x, y);
 }
 
+#ifdef _WIN32
 /* ---- the copy's own sh3.exe and Windows' idea of where it is -------------------------------------------
  * The 2003 game asks the registry where it was installed and refuses to start without an answer ("The game is
  * not installed properly"). A Full-Rip is a copied install, so those entries do not exist and the game's own
@@ -1103,6 +1104,7 @@ static int write_machine_registry(const char *dir, char *err, size_t en) {
     }
     return 1;
 }
+#endif /* _WIN32: the registry, regedit and ShellExecute */
 
 int rt_run_original(void) {
 #ifdef _WIN32

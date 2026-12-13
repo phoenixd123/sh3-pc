@@ -15,6 +15,10 @@ file(GLOB GEN CONFIGURE_DEPENDS src/recomp/gen/*.c)
 file(GLOB RT CONFIGURE_DEPENDS src/runtime/*.c src/win32/*.c src/d3d8/*.c src/game/*.c src/mods/*.c)
 # miniz: the built-in zip reader (imports on the Deck, and the updater's unpacking).
 file(GLOB MINIZ CONFIGURE_DEPENDS third_party/miniz/*.c)
+if(NOT WIN32)
+  # The Windows side of win_posix.h: SRW locks, condition variables and a dirent over the CRT.
+  list(REMOVE_ITEM RT ${CMAKE_CURRENT_SOURCE_DIR}/src/runtime/win_posix.c)
+endif()
 
 add_executable(sh3 ${GEN} ${RT} ${MINIZ})
 
@@ -23,6 +27,8 @@ if(NOT GEN)
   # copy of the game. Play then starts nothing and says so.
   message(STATUS "src/recomp/gen is empty: building the launcher only (run tools/regen.sh for the port itself)")
   target_compile_definitions(sh3 PRIVATE PORT_LAUNCHER_ONLY)
+  # src/game/sh3.c replaces game functions by address and calls their lifted originals: both are in gen.
+  list(REMOVE_ITEM RT ${CMAKE_CURRENT_SOURCE_DIR}/src/game/sh3.c)
   # The register model header that rt.h includes; regen.sh normally writes it into src/recomp/gen.
   target_include_directories(sh3 PRIVATE third_party/xboxrecomp/templates/runtime)
 endif()

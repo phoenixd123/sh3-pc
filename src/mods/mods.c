@@ -13,6 +13,7 @@
 #include <limits.h>
 #ifndef _WIN32
 #include <strings.h>
+#include <unistd.h>  /* unlink, rmdir */
 #endif
 
 #define MAX_MODS 64

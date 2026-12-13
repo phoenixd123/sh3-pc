@@ -79,10 +79,8 @@ static void sound_close(void) {
     for (int i = 0; i < 2; i++) SDL_FreeWAV(snd[i].pcm), snd[i].pcm = NULL, snd[i].len = 0;
 }
 
-#ifdef _WIN32
 /* The sounds are read out of the game folder, so they come back with another one. */
 static void sound_reload(void) { sound_close(); sound_init(); }
-#endif
 
 /* Loads a BMP to RGBA rows; NULL if it can't. */
 static uint32_t *decode(const uint8_t *bmp, const uint8_t *end, int *w, int *h) {
@@ -1472,10 +1470,12 @@ void launcher_run(void) {
     if (opts[OPT_AUTOUPDATE].cur == 0) start_check();  /* silent: the menu carries the answer when it comes */
 #endif
     draw_menu(0);
+#ifdef _WIN32
     if (getenv("SH3_DROP")) {  /* a scripted drop, for tests */
         handle_drop(getenv("SH3_DROP"));
         draw_menu(0);
     }
+#endif
     fade(1);
     for (int sel = 0, dirty = 0;; ) {
         if (dirty) { draw_menu(sel); dirty = 0; }
@@ -1493,11 +1493,13 @@ void launcher_run(void) {
         }
 #endif
         int in = poll_input();
+#ifdef _WIN32
         if (in == IN_DROP) {
             handle_drop(drop_file);
             draw_menu(sel);
             continue;
         }
+#endif
         if (in == IN_MODS) {
             fade(0);
             mods_screen();
