@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.18.0 - Recomp Achievements, 4K and ultrawide, and `vsync=0`
+
+- **Recomp Achievements**: the events SDK from `elripalda/RecompAchievements` is vendored in
+  `third_party/recomp_achievements/` (Recomp Achievements License 1.0, free for any game) and linked into the
+  port on Windows and Linux. The game reports its version (`rl_ach_set_info("sh3-pc", "1.18.0")`) and starts the
+  SDK once at launch (`rl_ach_init("", NULL, NULL)` - events, no console memory), calls `rl_ach_frame()` once per
+  presented frame, and fires `first_save` the first time a save file appears in `savedata/` after the game
+  starts. Outside RecompLauncher every call returns at once. The achievements list is hosted by RecompLauncher
+  and is not written yet; [docs/achievements.md](docs/achievements.md) and the starter
+  [docs/achievements-list.json](docs/achievements-list.json) say what events exist and how to add more.
+- **4K and ultrawide resolutions**: the launcher's Resolution row and RecompLauncher's settings now list 1440p
+  (2560x1440), 4K (3840x2160), ultrawide 2560x1080 and 3440x1440, beside 720p, 1080p and the two 4:3 sizes.
+  `resolution=` in `sh3.ini` accepts up to 7680x4320 (was 4096x4096).
+- **V-Sync and frame rate**: new `vsync=` in `sh3.ini` (default `1`, the old behaviour: the frame rate follows
+  the display's refresh rate, so 60, 120 or 144 FPS on a matching screen) and a **V-Sync and frame rate** setting
+  on RecompLauncher's game page. `vsync=0` calls `SDL_GL_SetSwapInterval(0)`: the frame rate is unlocked and the
+  game draws as fast as the PC can.
+- **Features in the README**: a table says what the port has - widescreen, ultrawide, 4K, 60/120 FPS and
+  unlocked frame rate, mods, texture packs, controller, keyboard and mouse, Recomp Achievements - and what it
+  does not have: HDR, DLSS or FSR, gyro aiming and cheats. Those four are not added: HDR needs a 10-bit
+  swapchain and tone mapping, DLSS and FSR need an upscaler pass in the renderer, gyro needs controller motion
+  sensors read and fed into the game's aim, and cheats need the game's own variables - all in game code this
+  machine cannot run or test. Online play, local multiplayer, co-op and split-screen are not added either:
+  Silent Hill 3 is single-player.
+- **Not tested**: the game and the launcher were not run (no game copy on this machine, and its Windows
+  executables cannot run here), so `first_save`, `vsync=0` and the new resolutions were not seen in the game.
+  Checked: the Windows build compiles and links with the SDK (53 translation units, 54 objects), the Linux
+  compile check reports no errors, the manifest passes the RecompLauncher schema, and the Linux build of the
+  SDK sources is left to CI's CMake build. Nothing was tried against a running RecompLauncher, so no toast or
+  achievement unlock has been seen.
+
+
 ## 1.17.0 - RecompLauncher support, and Play on Linux through Wine or Proton
 
 - **RecompLauncher support**: `recomplauncher.json` is at the top of the Windows zip and inside the AppImage. Easy

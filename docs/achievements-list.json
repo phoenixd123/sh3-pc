@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "game": "sh3-pc",
+  "source": "events",
+  "console": "ps2",
+  "versions": ">=1.18.0",
+  "achievements": [
+    {"id": 1, "title": "First Save", "description": "Write your first save file", "points": 5, "type": "progression", "event": "first_save"}
+  ]
+}

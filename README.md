@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.17.0</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.18.0</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -405,7 +405,8 @@ the row starts it as it is.
 
 | Setting | Effect |
 | --- | --- |
-| `resolution=1280x720` | the default; `1920x1080` for docked play, `960x720` or `640x480` for the original 4:3 |
+| `resolution=1280x720` | the default; `1920x1080` for docked play, `2560x1440` (1440p), `3840x2160` (4K), `2560x1080` or `3440x1440` (ultrawide 21:9), `960x720` or `640x480` for the original 4:3; up to 7680x4320 in the file |
+| `vsync=1` | on by default: the frame rate follows the display's refresh rate (60, 120, 144 FPS on a matching screen). `0` unlocks the frame rate |
 | `fullscreen=0` | a window at `resolution=` (default); `1` is the desktop without a border. Alt+Enter switches in game, Options > Window sets it |
 | `cores=1` | every game thread on one core, a fallback if the audio misbehaves |
 | `log=1` | also write `sh3.log` next to the executable, for bug reports (off by default on the Switch, where it costs an SD card write per line). Crashes always go to `sh3-crash.log` |
@@ -490,7 +491,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.17.0-Linux-x64.AppImage and dist/sh3-pc-1.17.0-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.18.0-Linux-x64.AppImage and dist/sh3-pc-1.18.0-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -507,8 +508,8 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   system has. `appimagetool` makes the file, and `--appdir-only` stops after `build/AppDir` for another packer.
   `recomplauncher.json` is packed at the root of the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.17.0-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.17.0-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.18.0-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.18.0-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
@@ -526,12 +527,41 @@ appear in the catalog.
 
 - **Easy Setup** asks for the folder that holds `sh3.exe` and `data/`, and passes it to the launcher with
   `--game <folder>`.
-- **Settings** on the game page: Resolution, Window mode, Game threads, Widescreen, Filter and Camera. They are
-  written to `sh3.ini` in the game folder, the same file the launcher's Options screen edits. In the launcher-only
-  release the copy's own `sh3.exe` ignores `sh3.ini`; they apply to a build made from your copy.
+- **Settings** on the game page: Resolution (720p to 4K and ultrawide 21:9), Window mode, V-Sync and frame rate,
+  Game threads, Widescreen, Filter and Camera. They are written to `sh3.ini` in the game folder, the same file the
+  launcher's Options screen edits. In the launcher-only release the copy's own `sh3.exe` ignores `sh3.ini`; they
+  apply to a build made from your copy.
 - **Saves** are `savedata/` in the game folder.
+- **Recomp Achievements**: the port carries the events SDK (`third_party/recomp_achievements`, licence 1.0), tells
+  RecompLauncher who it is, reports every presented frame, and fires its events from its own code. The current
+  event is `first_save` (the first save file written to `savedata/` after the game starts). The full list is
+  hosted by RecompLauncher and is not written yet; [docs/achievements.md](docs/achievements.md) explains the
+  events the port fires and the starter list in [docs/achievements-list.json](docs/achievements-list.json).
+  Outside RecompLauncher the SDK does nothing.
 - **Under RecompLauncher** (`RECOMPLAUNCHER=1`) the launcher does not update itself: RecompLauncher installs each
   release. `sh3-pc.ini` is kept in `RECOMPLAUNCHER_DATA`.
+
+### Features
+
+| Feature | State |
+| --- | --- |
+| Widescreen | yes: the 16:9 framing (`widescreen=1`, default); `widescreen=0` is the original 4:3 framing |
+| Ultrawide (21:9) | yes: `resolution=2560x1080` or `3440x1440`; the 2D layout and the widescreen framing follow the screen's aspect |
+| 4K | yes: `resolution=3840x2160`; `resolution=` accepts up to 7680x4320 |
+| 60 / 120 FPS and up | the frame rate follows the display's refresh rate with V-Sync on (`vsync=1`, default): 60, 120, 144 FPS on a matching screen |
+| Unlocked frame rate | `vsync=0` in `sh3.ini`, or **Off (unlocked frame rate)** in RecompLauncher |
+| Mod support | yes: `mods/` folder, the launcher's Mods screen and Nexus Mods downloads |
+| Texture packs | yes: HD packs in `mods/`, `texdump=1` and `tools/make_hd_pack.py`; Options > Graphics mod stages Steam006's PC Fix and a pack |
+| Controller support | yes: SDL2 gamepad (Xbox, PlayStation and generic pads) in game, and the launcher's menus; A/B, D-pad, sticks, Start |
+| Keyboard and mouse | yes: the game's own controls and the launcher's keys |
+| Recomp Achievements | events SDK linked and reporting; one event so far (`first_save`), list hosted by RecompLauncher |
+| HDR | **no**: the renderer is 8-bit OpenGL, and HDR output needs a 10-bit swapchain and tone mapping |
+| DLSS or FSR | **no**: neither upscaler is in this renderer |
+| Gyro aiming | **no**: controller motion sensors are not read |
+| Cheats | **no**: no built-in cheats or cheat menu |
+| Online play, local multiplayer, co-op, split-screen | not added: Silent Hill 3 is a single-player game |
+
+The last rows are not hidden: they are not in the port, and the CHANGELOG's 1.18.0 entry says why.
 
 ## Building
 

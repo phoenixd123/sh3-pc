@@ -24,6 +24,7 @@
       "new": {
         "resolution": "1280x720",
         "fullscreen": "0",
+        "vsync": "1",
         "cores": "3",
         "widescreen": "1",
         "filter": "0",
@@ -36,10 +37,14 @@
     {
       "id": "resolution",
       "label": "Resolution",
-      "help": "What the game draws at. 720p is the port's default; 1080p is sharper on a 1080p screen.",
+      "help": "What the game draws at. 720p is the port's default. 1440p, 4K and the ultrawide sizes need a display that has them (windowed mode also fits them on a smaller screen).",
       "choices": [
         { "label": "1280 x 720 (720p)", "set": { "resolution": "1280x720" } },
         { "label": "1920 x 1080 (1080p)", "set": { "resolution": "1920x1080" } },
+        { "label": "2560 x 1440 (1440p)", "set": { "resolution": "2560x1440" } },
+        { "label": "3840 x 2160 (4K)", "set": { "resolution": "3840x2160" } },
+        { "label": "Ultrawide 2560 x 1080 (21:9)", "set": { "resolution": "2560x1080" } },
+        { "label": "Ultrawide 3440 x 1440 (21:9)", "set": { "resolution": "3440x1440" } },
         { "label": "4:3 (960 x 720)", "set": { "resolution": "960x720" } },
         { "label": "4:3 (640 x 480)", "set": { "resolution": "640x480" } }
       ],
@@ -54,6 +59,16 @@
         { "label": "Fullscreen", "set": { "fullscreen": "1" } }
       ],
       "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync and frame rate",
+      "help": "On keeps the frame rate at the display's refresh rate (60, 120 or 144 FPS on a matching screen). Off unlocks the frame rate: the game draws as fast as the PC can, up to what the game itself allows.",
+      "choices": [
+        { "label": "On (follows the display: 60, 120, 144 FPS...)", "set": { "vsync": "1" } },
+        { "label": "Off (unlocked frame rate)", "set": { "vsync": "0" } }
+      ],
+      "defaults": { "vsync": "1" }
     },
     {
       "id": "cores",
