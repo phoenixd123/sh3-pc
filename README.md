@@ -8,10 +8,12 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.16.1</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.17.0</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
+
+<p align=center><a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a></p>
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
@@ -457,10 +459,13 @@ The launcher updates itself from this repository's releases. It asks `api.github
   up. A newer release opens the **Updates** screen once: **A** downloads and installs it, **B** plays this version.
 - **Check for updates** in the menu asks again at any time and shows what it found, including the error when there
   is no connection.
-- Installing downloads the release's `sh3-pc-launcher-<version>-win64.zip`, unpacks its `sh3-pc-launcher.exe`,
-  `SDL2.dll` and `README.txt` into `%TEMP%\sh3-pc-update`, and writes a small script that copies them beside the
-  launcher once the process has ended - Windows locks a running `.exe` and its DLLs - then starts the launcher
-  again. Only those files are written: `sh3.ini`, `sh3-pc.ini`, `savedata/` and `mods/` are left alone.
+- Installing downloads the release's `sh3-pc-<version>-Windows-x64.zip`, unpacks its `sh3-pc-launcher.exe`,
+  `SDL2.dll`, `README.txt` and `recomplauncher.json` into `%TEMP%\sh3-pc-update`, and writes a small script that
+  copies them beside the launcher once the process has ended - Windows locks a running `.exe` and its DLLs - then
+  starts the launcher again. Only those files are written: `sh3.ini`, `sh3-pc.ini`, `savedata/` and `mods/` are
+  left alone.
+- **Under RecompLauncher** (`RECOMPLAUNCHER=1`) the self-update stays off: RecompLauncher installs each release
+  itself, and **Check for updates** only says so.
 - A build made from source (named `sh3.exe`) is told that it is updated by rebuilding, and the screen offers
   nothing to install: the release is the launcher, not a build of your copy.
 
@@ -485,24 +490,48 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.16.1-x86_64.AppImage
+# -> dist/sh3-pc-1.17.0-Linux-x64.AppImage and dist/sh3-pc-1.17.0-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
   executable, so `AppRun` runs a copy of it from `~/.local/share/sh3-pc` (`SH3_HOME` moves it). That is also where
-  `sh3-pc.ini` lives, so the game folder is remembered between runs.
+  `sh3-pc.ini` lives, so the game folder is remembered between runs. Under RecompLauncher the AppImage is unpacked
+  into a plain folder and kept by the launcher: `AppRun` runs in place, copies nothing, and everything the port
+  writes goes in `RECOMPLAUNCHER_DATA`.
 - **The first run asks for the game folder** with zenity or kdialog, when neither a folder argument nor a saved
   one is there.
+- **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
+  `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
+  screen and starts nothing.
 - `LINUXDEPLOY=/path/to/linuxdeploy` bundles SDL2 into the AppImage; without it the AppImage uses the SDL2 the
   system has. `appimagetool` makes the file, and `--appdir-only` stops after `build/AppDir` for another packer.
+  `recomplauncher.json` is packed at the root of the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.16.1-x86_64.AppImage` on the
+**The releases have a launcher AppImage**: `sh3-pc-1.17.0-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.17.0-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
-first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play has nothing to start
-until you make the port from your copy with `tools/regen.sh`. The file was built and unpacked by CI, not played -
+first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
+own `sh3.exe` through Wine or Proton, or says there is none. The file was built and unpacked by CI, not played -
 there is no Linux machine in front of this project, so your first run is its first real run. Say how it went on the
 Discord.
+
+## RecompLauncher
+
+Every release carries a `recomplauncher.json` (at the top of the Windows zip and inside the AppImage), so
+[RecompLauncher](https://recomplauncher.com) can install the launcher, ask for your Silent Hill 3 folder once, and
+show the port's settings on its game page. The port is not listed on RecompLauncher yet: submit
+`phoenixd123/sh3-pc` at [recomplauncher.com/submit](https://recomplauncher.com/submit?platform=pc) to have it
+appear in the catalog.
+
+- **Easy Setup** asks for the folder that holds `sh3.exe` and `data/`, and passes it to the launcher with
+  `--game <folder>`.
+- **Settings** on the game page: Resolution, Window mode, Game threads, Widescreen, Filter and Camera. They are
+  written to `sh3.ini` in the game folder, the same file the launcher's Options screen edits. In the launcher-only
+  release the copy's own `sh3.exe` ignores `sh3.ini`; they apply to a build made from your copy.
+- **Saves** are `savedata/` in the game folder.
+- **Under RecompLauncher** (`RECOMPLAUNCHER=1`) the launcher does not update itself: RecompLauncher installs each
+  release. `sh3-pc.ini` is kept in `RECOMPLAUNCHER_DATA`.
 
 ## Building
 
