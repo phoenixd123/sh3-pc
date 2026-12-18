@@ -1,0 +1,101 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Silent Hill 3: sh3-pc",
+  "repo": "phoenixd123/sh3-pc",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Silent Hill 3 for PC folder (the one that holds sh3.exe and data/).",
+      "help": "From your own copy of the 2003 PC game, installed from the discs. No game files are included.",
+      "formats": [{ "type": "folder" }],
+      "check": { "file": "sh3.exe" }
+    }
+  ],
+  "start": {
+    "program": ["sh3-pc-launcher.exe", "sh3-pc-Linux-x64.AppImage"],
+    "args": ["--game", "{input:game}"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "ini",
+      "file": [{ "path": "{input:game}/sh3.ini" }],
+      "new": {
+        "resolution": "1280x720",
+        "fullscreen": "0",
+        "cores": "3",
+        "widescreen": "1",
+        "filter": "0",
+        "camera": "off"
+      }
+    }
+  ],
+  "saves": ["{input:game}/savedata"],
+  "settings": [
+    {
+      "id": "resolution",
+      "label": "Resolution",
+      "help": "What the game draws at. 720p is the port's default; 1080p is sharper on a 1080p screen.",
+      "choices": [
+        { "label": "1280 x 720 (720p)", "set": { "resolution": "1280x720" } },
+        { "label": "1920 x 1080 (1080p)", "set": { "resolution": "1920x1080" } },
+        { "label": "4:3 (960 x 720)", "set": { "resolution": "960x720" } },
+        { "label": "4:3 (640 x 480)", "set": { "resolution": "640x480" } }
+      ],
+      "defaults": { "resolution": "1280x720" }
+    },
+    {
+      "id": "window",
+      "label": "Window mode",
+      "help": "Fullscreen fills the screen without a border; Window runs the game in a window you can move.",
+      "choices": [
+        { "label": "Window", "set": { "fullscreen": "0" } },
+        { "label": "Fullscreen", "set": { "fullscreen": "1" } }
+      ],
+      "defaults": { "fullscreen": "0" }
+    },
+    {
+      "id": "cores",
+      "label": "Game threads",
+      "help": "Three cores is the default. One core can help if the game crashes or runs too fast.",
+      "choices": [
+        { "label": "Three cores", "set": { "cores": "3" } },
+        { "label": "One core", "set": { "cores": "1" } }
+      ],
+      "defaults": { "cores": "3" }
+    },
+    {
+      "id": "widescreen",
+      "label": "Widescreen",
+      "help": "Wider framing on a widescreen display. Off keeps the original 4:3 framing.",
+      "choices": [
+        { "label": "On", "set": { "widescreen": "1" } },
+        { "label": "Off", "set": { "widescreen": "0" } }
+      ],
+      "defaults": { "widescreen": "1" }
+    },
+    {
+      "id": "filter",
+      "label": "Filter",
+      "help": "A screen filter over the picture: off, CRT scanlines, or VHS.",
+      "choices": [
+        { "label": "Off", "set": { "filter": "0" } },
+        { "label": "CRT", "set": { "filter": "1" } },
+        { "label": "VHS", "set": { "filter": "2" } }
+      ],
+      "defaults": { "filter": "0" }
+    },
+    {
+      "id": "camera",
+      "label": "Camera",
+      "help": "How the camera follows Heather in the port: the original view, over the shoulder, or first person.",
+      "choices": [
+        { "label": "Off", "set": { "camera": "off" } },
+        { "label": "Over the shoulder", "set": { "camera": "ots" } },
+        { "label": "First person", "set": { "camera": "first" } }
+      ],
+      "defaults": { "camera": "off" }
+    }
+  ]
+}
