@@ -2,10 +2,10 @@
 
 ## 1.18.0 - Recomp Achievements, 4K and ultrawide, and `vsync=0`
 
-- **Now on RecompLauncher**: the port is listed on RecompLauncher as **Silent Hill 3: sh3-pc**. RecompLauncher
-  installs and updates the launcher, asks for your game folder once, and shows Resolution, Window mode, V-Sync
-  and frame rate, Game threads, Widescreen, Filter and Camera on the game page. The catalog art and submit text
-  are in [docs/submit](docs/submit/).
+- **RecompLauncher support ready, listing coming**: every release carries `recomplauncher.json`, so
+  RecompLauncher can install and update the launcher, ask for your game folder once, and show Resolution, Window
+  mode, V-Sync and frame rate, Game threads, Widescreen, Filter and Camera on the game page. The port is not in
+  the RecompLauncher catalog yet; the catalog art and submit text are in [docs/submit](docs/submit/).
 
 - **Recomp Achievements**: the events SDK from `elripalda/RecompAchievements` is vendored in
   `third_party/recomp_achievements/` (Recomp Achievements License 1.0, free for any game) and linked into the

@@ -16,9 +16,10 @@ src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor
 <p align=center><a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a></p>
 
 > [!NOTE]
-> **Silent Hill 3: sh3-pc is now on RecompLauncher.** Install and update the port from
-> [RecompLauncher](https://recomplauncher.com): it asks for your Silent Hill 3 folder once, shows the port's
-> settings on its game page, and keeps the launcher up to date.
+> **RecompLauncher support is ready; the catalog listing is coming.** Every release carries a
+> `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install the port, ask for your
+> Silent Hill 3 folder once, and show the port's settings on its game page. The port is not in the RecompLauncher
+> catalog yet.
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
@@ -526,8 +527,9 @@ Discord.
 
 Every release carries a `recomplauncher.json` (at the top of the Windows zip and inside the AppImage), so
 [RecompLauncher](https://recomplauncher.com) can install the launcher, ask for your Silent Hill 3 folder once, and
-show the port's settings on its game page. **The port is on RecompLauncher now**: find **Silent Hill 3:
-sh3-pc** in the catalog, or open [recomplauncher.com](https://recomplauncher.com).
+show the port's settings on its game page. **RecompLauncher support is ready and the listing is coming**: the
+port is not in the RecompLauncher catalog yet, so install it from the
+[releases page](https://github.com/phoenixd123/sh3-pc/releases) until it appears there.
 
 - **Easy Setup** asks for the folder that holds `sh3.exe` and `data/`, and passes it to the launcher with
   `--game <folder>`.
