@@ -292,7 +292,7 @@ static int pick_asset(const char *json, size_t len, UpdaterRelease *r) {
             json_str(p, oe, "browser_download_url", url, sizeof url, NULL);
             size = json_int(p, oe, "size", 0);
             if (url[0] && ends_with_zip(name)) {
-                if (strstr(name, "win64")) {  /* the release's own launcher asset */
+                if (strstr(name, "win64") || strstr(name, "Windows")) {  /* the release's own launcher asset */
                     snprintf(r->url, sizeof r->url, "%s", url);
                     r->size = size;
                     return 1;

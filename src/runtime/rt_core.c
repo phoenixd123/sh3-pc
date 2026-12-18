@@ -17,6 +17,13 @@
 #include <switch.h>
 #include <netinet/in.h>  /* __nxlink_host */
 #endif
+#if !defined(_WIN32) && !defined(__SWITCH__)
+#include <SDL2/SDL.h>
+#include <errno.h>
+#include <glob.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#endif
 #ifdef _WIN32
 #include <shellapi.h>  /* ShellExecute: the PCSX2 page */
 #include <direct.h>    /* _mkdir: the folder Silent Hill 3 Modernized goes in */
@@ -599,7 +606,13 @@ static int port_dir(char *out, size_t n) {
 }
 
 static int config_path(char *out, size_t n) {
+    const char *data = getenv("RECOMPLAUNCHER_DATA");  /* RecompLauncher: all this launcher writes goes in its data folder */
     char dir[512];
+    if (data && *data) {
+        if (strlen(data) + sizeof GAME_CONFIG + 2 >= n) return 0;
+        snprintf(out, n, "%s/%s", data, GAME_CONFIG);
+        return 1;
+    }
     if (!port_dir(dir, sizeof dir) || strlen(dir) + sizeof GAME_CONFIG + 2 >= n) return 0;
     snprintf(out, n, "%s/%s", dir, GAME_CONFIG);
     return 1;
@@ -879,6 +892,8 @@ void rt_say(const char *text) {
     rt_log("%s", text);
 #ifdef _WIN32
     win_message("Silent Hill 3", text);
+#elif !defined(__SWITCH__)
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Silent Hill 3", text, NULL);
 #endif
 }
 
@@ -950,6 +965,103 @@ int rt_ps2_offer(const char *disc) {
  * The release is the launcher-only build: the recompiled game code belongs to a build made from the player's
  * own sh3.exe, and no release can contain it. The imported Full-Rip has that sh3.exe in its folder, so the
  * honest fallback is to ask, then start it there. Nothing is copied or replaced. */
+#if !defined(_WIN32) && !defined(__SWITCH__)
+/* A program on PATH, found the way the shell would. */
+static int in_path(const char *name, char *out, size_t n) {
+    const char *path = getenv("PATH");
+    char cand[1024];
+    if (!path) return 0;
+    while (*path) {
+        const char *end = strchr(path, ':');
+        size_t len = end ? (size_t)(end - path) : strlen(path);
+        if (len && len + strlen(name) + 2 < sizeof cand) {
+            snprintf(cand, sizeof cand, "%.*s/%s", (int)len, path, name);
+            if (access(cand, X_OK) == 0) {
+                snprintf(out, n, "%s", cand);
+                return 1;
+            }
+        }
+        if (!end) break;
+        path = end + 1;
+    }
+    return 0;
+}
+
+/* A program and its arguments, run from cwd, waited for: its exit code, or -1 when it could not start. */
+static int run_wait(char *const argv[], const char *cwd) {
+    pid_t p = fork();
+    if (p < 0) return -1;
+    if (p == 0) {
+        if (cwd && *cwd && chdir(cwd)) _exit(127);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    int st = 0;
+    while (waitpid(p, &st, 0) < 0)
+        if (errno != EINTR) return -1;
+    return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+
+/* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. */
+static int find_proton(char *out, size_t n) {
+    static const char *const pats[] = {
+        "/.steam/steam/steamapps/common/Proton*/proton",
+        "/.local/share/Steam/steamapps/common/Proton*/proton",
+        "/.steam/root/compatibilitytools.d/*/proton",
+        "/.local/share/Steam/compatibilitytools.d/*/proton",
+        "/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Proton*/proton",
+        "/.var/app/com.valvesoftware.Steam/.local/share/Steam/compatibilitytools.d/*/proton",
+    };
+    const char *home = getenv("HOME");
+    if (!home || !*home) return 0;
+    for (size_t i = 0; i < sizeof pats / sizeof *pats; i++) {
+        char pat[1024];
+        glob_t g;
+        snprintf(pat, sizeof pat, "%s%s", home, pats[i]);
+        if (glob(pat, 0, NULL, &g) == 0 && g.gl_pathc) {
+            size_t pick = 0;
+            for (size_t k = 0; k < g.gl_pathc; k++)
+                if (strstr(g.gl_pathv[k], "Experimental")) pick = k;  /* the usual default when several are there */
+            snprintf(out, n, "%s", g.gl_pathv[pick]);
+            globfree(&g);
+            return 1;
+        }
+        globfree(&g);
+    }
+    return 0;
+}
+
+/* The registry entries the 2003 sh3.exe reads to find its folder, written with the runner's own reg.exe. */
+static void write_wine_registry(const char *runner, int proton, const char *dir) {
+    static const char *const keys[] = {"HKLM\\SOFTWARE\\WOW6432Node\\KONAMI\\SILENT HILL 3",
+                                       "HKLM\\SOFTWARE\\KONAMI\\SILENT HILL 3"};
+    static const char *const names[] = {"movie", "sound", "data", "installdir", "save"};
+    char root[700], save[700];
+    snprintf(root, sizeof root, "%s\\", dir);
+    snprintf(save, sizeof save, "%s\\savedata\\", dir);
+    for (int k = 0; k < 2; k++)
+        for (int v = 0; v < 5; v++) {
+            const char *val = v == 4 ? save : root;
+            char *argv[16];
+            int a = 0;
+            argv[a++] = (char *)runner;
+            if (proton) argv[a++] = "run";
+            argv[a++] = "reg";
+            argv[a++] = "add";
+            argv[a++] = (char *)keys[k];
+            argv[a++] = "/v";
+            argv[a++] = (char *)names[v];
+            argv[a++] = "/t";
+            argv[a++] = "REG_SZ";
+            argv[a++] = "/d";
+            argv[a++] = (char *)val;
+            argv[a++] = "/f";
+            argv[a] = NULL;
+            (void)run_wait(argv, NULL);
+        }
+}
+#endif
+
 static int same_path(const char *a, const char *b) {
     char x[700], y[700];
     size_t i;
@@ -1106,6 +1218,15 @@ static int write_machine_registry(const char *dir, char *err, size_t en) {
 }
 #endif /* _WIN32: the registry, regedit and ShellExecute */
 
+#ifndef __SWITCH__
+/* RecompLauncher keeps this launcher up to date and passes the copy's folder in: skip the questions a player
+ * would answer in a dialog. */
+static int under_launcher(void) {
+    const char *e = getenv("RECOMPLAUNCHER");
+    return e && *e && strcmp(e, "0");
+}
+#endif
+
 int rt_run_original(void) {
 #ifdef _WIN32
     char exe[700], self[700], text[1200], why[1200];
@@ -1150,7 +1271,7 @@ int rt_run_original(void) {
         }
         (void)out;
         rt_log("launcher: Proton prefix: wrote the install entry for %s", rt_game_dir);
-    } else if (!registry_ready(rt_game_dir)) {
+    } else if (!registry_ready(rt_game_dir) && !under_launcher()) {
         snprintf(text, sizeof text,
                  "Windows has no Silent Hill 3 entry for this folder, or it points somewhere else. The game's own "
                  "sh3.exe refuses to start without it (\"The game is not installed properly\").\n\n"
@@ -1160,12 +1281,14 @@ int rt_run_original(void) {
             if (!write_machine_registry(rt_game_dir, err, sizeof err)) rt_say(err);
         }
     }
-    snprintf(text, sizeof text,
-             "This launcher has no recompiled game code, so it cannot start the port.\n\n"
-             "Start the game's own sh3.exe in\n%s instead?\n\n"
-             "If it stops answering (its Options screen tests every display mode Windows reports), press "
-             "Ctrl+Alt+End: this window stays open to end it.", rt_game_dir);
-    if (!win_confirm("Silent Hill 3", text)) return 0;
+    if (!under_launcher()) {  /* RecompLauncher asked for the game to start: go straight to it */
+        snprintf(text, sizeof text,
+                 "This launcher has no recompiled game code, so it cannot start the port.\n\n"
+                 "Start the game's own sh3.exe in\n%s instead?\n\n"
+                 "If it stops answering (its Options screen tests every display mode Windows reports), press "
+                 "Ctrl+Alt+End: this window stays open to end it.", rt_game_dir);
+        if (!win_confirm("Silent Hill 3", text)) return 0;
+    }
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
     snprintf(text, sizeof text, "\"%s\"", exe);
@@ -1183,6 +1306,58 @@ int rt_run_original(void) {
     rt_watch_child(pi.hProcess);
     CloseHandle(pi.hProcess);
     return 1;
+#elif !defined(__SWITCH__)
+    /* Linux: the copy's own sh3.exe is a Windows program, so it runs through Wine when one is installed, or
+     * through Steam's Proton when it is not. Neither: say so on screen and start nothing. */
+    char exe[700], runner[700], text[1400], prefix[800], root[700] = "";
+    if (!rt_game_dir[0]) {
+        rt_say("There is no game folder yet.\n\nPick the folder that holds sh3.exe and data/ first.");
+        return 0;
+    }
+    snprintf(exe, sizeof exe, "%s/sh3.exe", rt_game_dir);
+    if (!is_file(exe)) {
+        snprintf(text, sizeof text, "There is no sh3.exe in\n\n%s", rt_game_dir);
+        rt_say(text);
+        return 0;
+    }
+    if (in_path("wine", runner, sizeof runner) || in_path("wine64", runner, sizeof runner) ||
+        in_path("wine-stable", runner, sizeof runner)) {
+        write_wine_registry(runner, 0, rt_game_dir);
+        char *argv[] = {runner, exe, NULL};
+        rt_log("launcher: starting the copy's own %s with %s", exe, runner);
+        rt_window_hide();
+        run_wait(argv, rt_game_dir);
+        return 1;
+    }
+    if (find_proton(runner, sizeof runner)) {
+        const char *data = getenv("RECOMPLAUNCHER_DATA");
+        const char *home = getenv("HOME");
+        const char *cut = strstr(runner, "/steamapps/");
+        if (!cut) cut = strstr(runner, "/compatibilitytools.d/");
+        size_t rl = cut ? (size_t)(cut - runner) : strlen(runner);
+        if (rl < sizeof root) {
+            memcpy(root, runner, rl);
+            root[rl] = 0;
+        }
+        if (data && *data) snprintf(prefix, sizeof prefix, "%s/proton", data);
+        else if (home && *home) snprintf(prefix, sizeof prefix, "%s/.local/share/sh3-pc/proton", home);
+        else prefix[0] = 0;
+        if (prefix[0]) {
+            mkdir(prefix, 0755);
+            setenv("STEAM_COMPAT_DATA_PATH", prefix, 1);
+        }
+        if (root[0]) setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", root, 1);
+        write_wine_registry(runner, 1, rt_game_dir);
+        char *argv[] = {runner, "run", exe, NULL};
+        rt_log("launcher: starting the copy's own %s with Proton (%s)", exe, runner);
+        rt_window_hide();
+        run_wait(argv, rt_game_dir);
+        return 1;
+    }
+    rt_say("Silent Hill 3 needs Wine or Steam's Proton to start the copy's own sh3.exe on Linux.\n\n"
+           "Install Wine (for example: sudo apt install wine), or add the port to Steam and pick Proton for it. "
+           "Then press Play again.");
+    return 0;
 #else
     return 0;
 #endif
@@ -1555,7 +1730,13 @@ int main(int argc, char **argv) {
     /* An argument (or SH3_DIR) that is not the game is an error, not a reason to ask: it is what a shortcut, a
      * dropped file or a script passes, and quietly using another folder would hide the mistake. A path can be the
      * game's folder, the game's own sh3.exe, or a disc, which is read far enough to be named. */
-    const char *given = argc > 1 && argv[1][0] ? argv[1] : getenv("SH3_DIR");
+    const char *given = NULL;
+    for (int i = 1; i < argc; i++) {  /* --game <folder>: a launcher passes the copy in without moving files */
+        if (!strcmp(argv[i], "--game") && i + 1 < argc) given = argv[++i];
+        else if (!strncmp(argv[i], "--game=", 7)) given = argv[i] + 7;
+        else if (!given && argv[i][0]) given = argv[i];
+    }
+    if (!given || !*given) given = getenv("SH3_DIR");
     /* A mod archive dropped on the port: install it into the game the port already knows and start that game, which
      * is what dropping it is for. It never becomes the game path. */
     if (given && zip_arg(given) && !zip_has_game(given)) {

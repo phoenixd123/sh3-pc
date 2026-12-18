@@ -21,6 +21,12 @@
 #define PORT_NAME "SH3-PC"
 #endif
 
+/* RecompLauncher installs and updates this launcher itself: the self-update stays asleep while it runs us. */
+static int under_launcher(void) {
+    const char *e = getenv("RECOMPLAUNCHER");
+    return e && *e && strcmp(e, "0");
+}
+
 #define FADE_MS 700  /* every screen fades in and out */
 #define CW 1280
 #define CH 720
@@ -1413,6 +1419,7 @@ static void draw_updates(void) {
 
 /* 1 when the update is staged and this process has to end for its files to be replaced. */
 static int updates_screen(void) {
+    if (under_launcher()) return 0;  /* RecompLauncher brings every release: no self-update while it runs us */
     start_check();
     fade(1);
     for (;;) {
@@ -1467,7 +1474,7 @@ void launcher_run(void) {
     if (!credits_seen()) credits();  /* first launch: who made this port, once */
 #ifdef _WIN32
     nexus_set_key(rt_nexus_key);
-    if (opts[OPT_AUTOUPDATE].cur == 0) start_check();  /* silent: the menu carries the answer when it comes */
+    if (opts[OPT_AUTOUPDATE].cur == 0 && !under_launcher()) start_check();  /* silent: the menu carries the answer when it comes */
 #endif
     draw_menu(0);
 #ifdef _WIN32
@@ -1544,6 +1551,10 @@ void launcher_run(void) {
             fade(1);
         }
         if (in == IN_OK && sel == 4) {
+            if (under_launcher()) {
+                rt_say("RecompLauncher keeps this launcher up to date.");
+                continue;
+            }
             fade(0);
             if (updates_screen()) exit(0);
             draw_menu(sel);
