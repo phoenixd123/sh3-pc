@@ -3,6 +3,8 @@
 #include "win_platform.h"  /* before the CRT-only headers, see win_platform.h */
 #endif
 #include "rt.h"
+#include "rl_achievements.h"  /* Recomp Achievements (third_party/recomp_achievements) */
+#include "../d3d8/updater.h"   /* PORT_VERSION: the version reported to RecompLauncher */
 #include "../mods/mods.h"
 #include "fs.h"  /* stat_t, S_ISDIR: is this folder the game? */
 #include <stdarg.h>
@@ -19,6 +21,7 @@
 #endif
 #if !defined(_WIN32) && !defined(__SWITCH__)
 #include <SDL2/SDL.h>
+#include <dirent.h>
 #include <errno.h>
 #include <glob.h>
 #include <sys/stat.h>
@@ -59,6 +62,7 @@ int rt_ws = 1;char rt_nexus_key[128];   /* nexus_key= in sh3.ini: the player's o
            /* widescreen=0 in sh3.ini keeps the 4:3 framing */
 int rt_filter;           /* filter=1 CRT, 2 VHS in sh3.ini; 0 (the default) blits as before */
 int rt_fullscreen = 0;   /* a window, unless fullscreen=1 in sh3.ini, Options > Window or Alt+Enter */
+int rt_vsync = 1;        /* vsync=0 in sh3.ini unlocks the frame rate: draw as fast as the PC can */
 int rt_camera;           /* camera= in sh3.ini and F2 in game (src/d3d8/camera.c) */
 int rt_cam_custom;       /* cam_forward=/cam_right=/cam_up= in sh3.ini replace the preset's offsets */
 float rt_cam_forward, rt_cam_right, rt_cam_up;
@@ -514,7 +518,7 @@ static void read_ini(void) {
     unsigned a, b, cores = 3;
     float f;
     while (ini && fgets(line, sizeof line, ini)) {
-        if (sscanf(line, " resolution = %ux%u", &a, &b) == 2 && a >= 320 && b >= 240 && a <= 4096 && b <= 4096)
+        if (sscanf(line, " resolution = %ux%u", &a, &b) == 2 && a >= 320 && b >= 240 && a <= 7680 && b <= 4320)
             rt_res_w = a, rt_res_h = b;
         if (sscanf(line, " cores = %u", &a) == 1) cores = a;
         if (sscanf(line, " trace = %u", &a) == 1) rt_trace = a;
@@ -522,6 +526,7 @@ static void read_ini(void) {
         if (sscanf(line, " aniso = %u", &a) == 1) rt_aniso = a > 16 ? 16 : a < 1 ? 1 : a;
         if (sscanf(line, " widescreen = %u", &a) == 1) rt_ws = a != 0;
         if (sscanf(line, " fullscreen = %u", &a) == 1) rt_fullscreen = a != 0;
+        if (sscanf(line, " vsync = %u", &a) == 1) rt_vsync = a != 0;
         if (sscanf(line, " filter = %u", &a) == 1) rt_filter = a > 2 ? 2 : a;
         if (sscanf(line, " camera = %31s", word) == 1) {
             if (!strcmp(word, "ots") || !strcmp(word, "shoulder") || !strcmp(word, "1")) rt_camera = 1;
@@ -541,9 +546,58 @@ static void read_ini(void) {
     host_use_single_core(cores >= 3 ? -1 : 0);
 }
 
+/* ---- Recomp Achievements (third_party/recomp_achievements) ---------------------------------------------
+ * Events only: the game is a recompiled PC executable, not a console, so there is no console memory for rules.
+ * rl_ach_event names are mapped to achievements by the list RecompLauncher hosts. Outside RecompLauncher the
+ * library does nothing. */
+#ifndef __SWITCH__
+/* Save files in savedata/ under the game folder. The 2003 game keeps its saves there. */
+static int count_saves(void) {
+#ifdef _WIN32
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA("savedata/*", &fd);
+    int n = 0;
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.') n++;
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+    return n;
+#else
+    DIR *d = opendir("savedata");
+    struct dirent *e;
+    int n = 0;
+    if (!d) return 0;
+    while ((e = readdir(d))) {
+        char p[600];
+        stat_t st;
+        if (e->d_name[0] == '.') continue;
+        snprintf(p, sizeof p, "savedata/%s", e->d_name);
+        if (stat(p, &st) == 0 && !S_ISDIR(st.st_mode)) n++;
+    }
+    closedir(d);
+    return n;
+#endif
+}
+
+/* Called once per presented frame (src/d3d8/d3d8.c): checks the memory rules (none here) and keeps the link to
+ * RecompLauncher alive, and fires first_save the first time a save file appears after the game started. */
+void rt_ach_frame(void) {
+    static int saves_at_start = -1, save_fired;
+    rl_ach_frame();
+    if (saves_at_start < 0) saves_at_start = count_saves();  /* saves already there do not unlock anything */
+    if (!save_fired && rt_frame % 120 == 0 && count_saves() > saves_at_start) {
+        save_fired = 1;
+        rt_log("achievements: first_save");
+        rl_ach_event("first_save");
+    }
+}
+#endif
+
 /* Once the launcher is done (src/d3d8/launcher.c): its settings, the exe and the game's own setup. */
 void rt_game_setup(void) {
     read_ini();
+    rt_set_vsync(rt_vsync);
     load_exe("sh3.exe");
     game_init();
     if (cover_from >= 0) cover = calloc((g_xbox_code_hi - g_xbox_code_lo) / 8 + 1, 1);
@@ -1718,6 +1772,10 @@ static int zip_has_game(const char *path) {
 
 int main(int argc, char **argv) {
     char dir[700] = "";
+#ifndef __SWITCH__
+    rl_ach_set_info("sh3-pc", PORT_VERSION);  /* Recomp Achievements: events list, no console memory */
+    rl_ach_init("", NULL, NULL);
+#endif
 #ifdef __SWITCH__
     snprintf(dir, sizeof dir, "sdmc:/switch/sh3-pc");
     (void)argc; (void)argv;

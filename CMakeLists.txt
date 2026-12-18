@@ -9,7 +9,7 @@ endif()
 set(PORT_AUTHOR "phoenixd123" CACHE STRING "Name shown in the launcher's credits")
 set(PORT_NAME "SH3-PC" CACHE STRING "Title shown in the launcher")
 # The version the updater compares GitHub's newest release with.
-set(PORT_VERSION "1.17.0" CACHE STRING "Version the launcher reports and updates from")
+set(PORT_VERSION "1.18.0" CACHE STRING "Version the launcher reports and updates from")
 
 file(GLOB GEN CONFIGURE_DEPENDS src/recomp/gen/*.c)
 file(GLOB RT CONFIGURE_DEPENDS src/runtime/*.c src/win32/*.c src/d3d8/*.c src/game/*.c src/mods/*.c)
@@ -68,4 +68,10 @@ else()
   # GL is loaded at run time through SDL (src/d3d8/gl.c), so nothing links libGL.
   find_package(SDL2 REQUIRED)
   target_link_libraries(sh3 PRIVATE SDL2::SDL2 m pthread)
+endif()
+
+if(NOT NINTENDO_SWITCH)
+  # Recomp Achievements: the SDK the game reports its events to (third_party/recomp_achievements).
+  add_subdirectory(third_party/recomp_achievements/sdk EXCLUDE_FROM_ALL)
+  target_link_libraries(sh3 PRIVATE rl_achievements)
 endif()

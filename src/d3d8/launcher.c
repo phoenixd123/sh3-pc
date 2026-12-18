@@ -237,13 +237,15 @@ static void text_ct(int y, int size, uint32_t color, const char *s, int track) {
 
 typedef struct {
     const char *label, *key;
-    const char *vals[4], *names[4];  /* NULL-terminated; vals[def] is what the game uses without the key */
+    const char *vals[8], *names[8];  /* NULL-terminated; vals[def] is what the game uses without the key */
     int def, cur, was;
     char other[32];  /* a value the file has that the list doesn't: shown until changed */
 } Opt;
 
 static Opt opts[] = {
-    {"Resolution", "resolution", {"1280x720", "1920x1080", "960x720", "640x480"}, {"720p", "1080p", "4:3 (960x720)", "4:3 (640x480)"}},
+    {"Resolution", "resolution",
+     {"1280x720", "1920x1080", "2560x1440", "3840x2160", "2560x1080", "3440x1440", "960x720", "640x480"},
+     {"720p", "1080p", "1440p", "4K (2160p)", "Ultrawide 1080p", "Ultrawide 1440p", "4:3 (960x720)", "4:3 (640x480)"}},
 #ifndef __SWITCH__
     {"Window", "fullscreen", {"0", "1"}, {"Window", "Fullscreen"}},
 #endif
@@ -284,7 +286,7 @@ static Opt opts[] = {
 #endif
 #define N_ROWS (ROW_BACK + 1)
 
-static int n_vals(const Opt *o) { int n = 0; while (n < 4 && o->vals[n]) n++; return n; }
+static int n_vals(const Opt *o) { int n = 0; while (n < 8 && o->vals[n]) n++; return n; }
 static const char *opt_name(const Opt *o) { return o->cur < 0 ? o->other : o->names[o->cur]; }
 
 /* The value after "key =" on an uncommented line, as the game's own parsers (sscanf " key = ") read it. */

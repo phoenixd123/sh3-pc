@@ -144,6 +144,9 @@ extern struct SDL_Window *rt_window;
 void rt_pump_events(void);
 void rt_window_open(void);
 extern int rt_fullscreen;    /* fullscreen= in sh3.ini, Options > Window, Alt+Enter in game */
+extern int rt_vsync;         /* vsync= in sh3.ini: 1 (default) follows the monitor, 0 unlocks the frame rate */
+void rt_set_vsync(int on);   /* d3d8.c: SDL_GL_SetSwapInterval */
+void rt_ach_frame(void);     /* rt_core.c: Recomp Achievements, once per presented frame */
 void rt_apply_window_mode(void);
 void rt_window_hide(void);   /* out of the way while the launcher's own copy of the game runs */
 /* A resolution the Options screen picked (sh3.c, user32.c): rt_res_* and resolution= both follow it. */

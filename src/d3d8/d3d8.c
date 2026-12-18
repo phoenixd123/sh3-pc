@@ -152,8 +152,14 @@ void gl_context_open(void) {
         if (!ctx) rt_log("GL %d.%d core: %s", versions[i][0], versions[i][1], SDL_GetError());
     }
     if (!ctx) rt_fatal("no OpenGL 4.3+ core context: %s", SDL_GetError());
-    SDL_GL_SetSwapInterval(1);
+    SDL_GL_SetSwapInterval(rt_vsync ? 1 : 0);
     gl_load();
+}
+
+/* vsync=0 in sh3.ini turns the frame limit off (rt_core.c read_ini, before the game starts). */
+void rt_set_vsync(int on) {
+    SDL_GL_SetSwapInterval(on ? 1 : 0);
+    rt_log("vsync: %s", on ? "on" : "off (frame rate unlocked)");
 }
 
 METHOD(d3d_CreateDevice, 7) {
@@ -361,6 +367,7 @@ METHOD(dev_Present, 5) {
     if (rt_shot_request) { rt_shot_request = 0; screenshot(bb); }
     static int frame;
     rt_frame++;
+    rt_ach_frame();  /* Recomp Achievements: once per presented frame */
     /* debugging: SH3_SHOT=dir writes frames 0-9, then every SH3_SHOT_EVERY-th (30), as PPM */
     const char *shot = getenv("SH3_SHOT"), *every = getenv("SH3_SHOT_EVERY");
     if (shot && (frame++ < 10 || frame % (every ? atoi(every) : 30) == 1)) {
