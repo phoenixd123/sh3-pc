@@ -62,10 +62,14 @@ a render of what the port might look like.
    `aa2aca6dba19bf510c9c2e92eefdc15e98266581`) and its `data/` folder (about 5 GB). Which executable that is, and
    why the retail disc on its own is not enough, is
    [the next section](#where-the-game-files-come-from).
-2. **Build once, from your copy.** There is no binary download: the recompiler turns your `sh3.exe` into C, so a
-   build belongs to the copy of the game it was made from. MSYS2, SDL2 and CMake, about 15 minutes:
-   [docs/BUILD-WINDOWS.md](docs/BUILD-WINDOWS.md).
-3. **Start it.** `build/windows/sh3.exe`, with `SDL2.dll` beside it. The first launch asks for the game folder with
+2. **Download the launcher, and build the game once from your copy.** The
+   [releases page](https://github.com/phoenixd123/sh3-pc/releases/latest) has
+   `sh3-pc-<version>-Windows-x64.zip` (no build needed): unzip it and it holds `sh3-pc-launcher.exe`, `SDL2.dll`,
+   `README.txt` and `recomplauncher.json`. It is the launcher only, with no game code. To play the game, build the
+   port once from your copy: the recompiler turns your `sh3.exe` into C, so a build belongs to the copy of the game
+   it was made from. MSYS2, SDL2 and CMake, about 15 minutes: [docs/BUILD-WINDOWS.md](docs/BUILD-WINDOWS.md).
+3. **Start it.** `sh3-pc-launcher.exe` from the release zip, or `build/windows/sh3.exe` from your build, with
+   `SDL2.dll` beside it. The first launch asks for the game folder with
    the usual Windows folder picker; pick the folder that holds `sh3.exe` and `data/`, and the port checks it and
    remembers it in `sh3-pc.ini` beside its own executable, so later launches go straight to the launcher. A path
    argument or `SH3_DIR` answers the question up front, and so does dropping the port's executable into the game
