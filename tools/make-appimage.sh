@@ -2,21 +2,24 @@
 # The Linux port as an AppImage: one file, double click or run it, and the game folder is its argument or picked on
 # the first run.
 #
-#   bash tools/make-appimage.sh                # -> dist/sh3-pc-<version>-x86_64.AppImage
+#   bash tools/make-appimage.sh                # -> dist/sh3-pc-<version>-Linux-x64.AppImage
 #   bash tools/make-appimage.sh --appdir-only  # only build build/AppDir, then stop: no tools needed
 #
 # The port keeps its settings, saves and shader cache beside its own executable, and the inside of an AppImage is
 # read only. AppRun therefore runs a copy of the executable from ~/.local/share/sh3-pc (SH3_HOME moves it), which
-# also means the game folder can be picked once and is remembered from then on.
+# also means the game folder can be picked once and is remembered from then on. Under RecompLauncher the AppImage
+# is unpacked into a plain folder and the launcher keeps it: AppRun runs in place, and RECOMPLAUNCHER_DATA is where
+# everything this port writes goes.
 #
 # SDL2 is bundled by linuxdeploy when LINUXDEPLOY names one; without it the AppImage uses the SDL2 the system has.
 # appimagetool makes the file: https://github.com/AppImage/appimagetool/releases
 set -eu
 cd "$(dirname "$0")/.." || exit 1
-VERSION=${VERSION:-1.16.1}
+VERSION=${VERSION:-1.17.0}
 BIN=${BIN:-build/linux/sh3}
 APPDIR=${APPDIR:-build/AppDir}
-OUT=${OUT:-dist/sh3-pc-$VERSION-$(uname -m).AppImage}
+OUT=${OUT:-dist/sh3-pc-$VERSION-Linux-x64.AppImage}
+TAR=${TAR:-dist/sh3-pc-$VERSION-Linux-x64.tar.gz}
 
 if [ ! -x "$BIN" ]; then
     echo "$BIN is not there: build it first with bash tools/build-linux.sh"
@@ -26,6 +29,7 @@ fi
 rm -rf "$APPDIR"
 install -Dm755 "$BIN" "$APPDIR/usr/bin/sh3"
 install -Dm644 assets/icon.png "$APPDIR/usr/share/icons/hicolor/512x512/apps/sh3-pc.png"
+install -Dm644 recomplauncher.json "$APPDIR/recomplauncher.json"
 ln -sf usr/share/icons/hicolor/512x512/apps/sh3-pc.png "$APPDIR/sh3-pc.png"
 ln -sf usr/bin/sh3 "$APPDIR/sh3-pc"
 
@@ -51,12 +55,17 @@ DESKTOP
 
 cat > "$APPDIR/AppRun" <<'APPRUN'
 #!/bin/sh
-# Runs a writable copy of the port, asks for the game folder once, and hands the arguments on.
+# Standalone: runs a writable copy of the port, asks for the game folder once, and hands the arguments on.
+# Under RecompLauncher the folder is the launcher's own and nothing is copied or asked: the launcher updates it,
+# and RECOMPLAUNCHER_DATA is where everything this port writes goes.
 set -eu
 HERE=$(dirname "$(readlink -f "$0")")
-DATA=${SH3_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/sh3-pc}
 LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export LD_LIBRARY_PATH
+if [ -n "${RECOMPLAUNCHER:-}" ] && [ "$RECOMPLAUNCHER" != "0" ]; then
+    exec "$HERE/usr/bin/sh3" "$@"
+fi
+DATA=${SH3_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/sh3-pc}
 mkdir -p "$DATA"
 if [ ! -x "$DATA/sh3" ] || ! cmp -s "$HERE/usr/bin/sh3" "$DATA/sh3" 2>/dev/null; then
     cp "$HERE/usr/bin/sh3" "$DATA/sh3"
@@ -104,3 +113,6 @@ mkdir -p dist
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$(uname -m) "$TOOL" --no-appstream "$APPDIR" "$OUT"
 chmod +x "$OUT"
 echo "built $OUT"
+# The same folder as a tarball, for RecompLauncher's Linux fallback when an AppImage does not unpack.
+tar -czf "$TAR" -C "$APPDIR" .
+echo "built $TAR"

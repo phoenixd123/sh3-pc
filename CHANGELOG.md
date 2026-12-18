@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.17.0 - RecompLauncher support, and Play on Linux through Wine or Proton
+
+- **RecompLauncher support**: `recomplauncher.json` is at the top of the Windows zip and inside the AppImage. Easy
+  Setup asks for the folder that holds `sh3.exe` and `data/`; the game page shows Resolution, Window mode, Game
+  threads, Widescreen, Filter and Camera, written to `sh3.ini` in the game folder; saves are `savedata/` there.
+  The README has the "Get it on RecompLauncher" badge.
+- **`--game <folder>`** passes the player's copy on the command line, the same as giving the folder as the first
+  argument. Without it nothing changes.
+- **No self-update under RecompLauncher**: with `RECOMPLAUNCHER=1` the start-up update check does not run, and
+  **Check for updates** only says RecompLauncher keeps the launcher up to date. `sh3-pc.ini` is kept in
+  `RECOMPLAUNCHER_DATA` when the launcher sets it.
+- **Play on Linux** now starts the copy's own `sh3.exe` through Wine (`wine`, `wine64` or `wine-stable` on `PATH`)
+  or, when Wine is not installed, through Steam's Proton. With neither installed it says so in a message box.
+  The AppImage's `AppRun` runs in place under RecompLauncher instead of copying itself to `~/.local/share/sh3-pc`.
+- **Release files** are named `sh3-pc-<version>-Windows-x64.zip`, `sh3-pc-<version>-Linux-x64.AppImage` and
+  `sh3-pc-<version>-Linux-x64.tar.gz`; `tools/make-windows-zip.sh` builds the zip with `recomplauncher.json` in it,
+  and `tools/make-appimage.sh` packs the manifest and the tarball. The self-updater accepts the new zip name.
+- **Not tested**: the Linux build, the Wine and Proton launch and the AppImage were compiled and packed by CI but
+  not run - there is no Linux machine here. The RecompLauncher file passed the schema check; its Developer tab was
+  not opened.
+
 ## 1.16.1 - the Discord, in the credits and on the page
 
 - **The credits roll names the Discord**, `discord.gg/Wae7g6Tffn`, after the Instagram line. It is one line in the
