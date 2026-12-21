@@ -1056,6 +1056,85 @@ static int run_wait(char *const argv[], const char *cwd) {
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
+/* A picker program (zenity, kdialog or yad): its first line of output is the chosen folder. Zero when the dialog
+ * was cancelled or closed, and out is empty. */
+static int run_chooser(char *const argv[], char *out, size_t n) {
+    int fd[2];
+    pid_t p;
+    int got = 0;
+    out[0] = 0;
+    if (pipe(fd)) return 0;
+    p = fork();
+    if (p < 0) { close(fd[0]); close(fd[1]); return 0; }
+    if (p == 0) {
+        close(fd[0]);
+        dup2(fd[1], 1);
+        close(fd[1]);
+        execv(argv[0], argv);
+        _exit(127);
+    }
+    close(fd[1]);
+    FILE *f = fdopen(fd[0], "r");
+    if (f) {
+        if (fgets(out, (int)n, f)) {
+            size_t l = strlen(out);
+            while (l && (out[l - 1] == '\n' || out[l - 1] == '\r' || out[l - 1] == ' ' || out[l - 1] == '\t')) out[--l] = 0;
+            got = l > 0;
+        }
+        fclose(f);
+    } else
+        close(fd[0]);
+    int st = 0;
+    while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
+    return got;
+}
+
+/* Linux has no folder dialog of its own here: the desktop's picker is a program that prints the chosen folder on
+ * stdout. zenity first (GNOME, Xfce and most others), then kdialog (KDE) and yad. None installed: no dialog, and
+ * the caller says how to give the folder instead. */
+int rt_pick_game_folder(const char *start, char *out, size_t n) {
+    static const char *const tools[] = {"zenity", "kdialog", "yad"};
+    static const char *const title = "Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
+    const char *at = start && *start ? start : getenv("HOME");
+    char exe[1024], pick[760];
+    if (!out || n < 2) return 0;
+    out[0] = 0;
+    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
+        if (!in_path(tools[i], exe, sizeof exe)) continue;
+        char *argv[10];
+        int a = 0;
+        argv[a++] = exe;
+        if (!strcmp(tools[i], "zenity")) {
+            argv[a++] = (char *)"--file-selection";
+            argv[a++] = (char *)"--directory";
+            argv[a++] = (char *)"--title=Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
+            if (at && *at) {
+                snprintf(pick, sizeof pick, "--filename=%s/", at);
+                argv[a++] = pick;
+            }
+        } else if (!strcmp(tools[i], "yad")) {
+            argv[a++] = (char *)"--file";
+            argv[a++] = (char *)"--directory";
+            argv[a++] = (char *)"--title=Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
+            if (at && *at) argv[a++] = (char *)at;
+        } else {
+            argv[a++] = (char *)"--getexistingdirectory";
+            argv[a++] = (char *)(at && *at ? at : ".");
+            argv[a++] = (char *)"--title";
+            argv[a++] = (char *)title;
+        }
+        argv[a] = NULL;
+        if (run_chooser(argv, out, n)) {
+            rt_log("launcher: picked %s", out);
+            return 1;
+        }
+        out[0] = 0;
+    }
+    rt_log("launcher: no folder dialog: zenity, kdialog and yad are all missing; give the folder as an argument or "
+           "in SH3_DIR");
+    return 0;
+}
+
 /* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. */
 static int find_proton(char *out, size_t n) {
     static const char *const pats[] = {
@@ -1365,7 +1444,8 @@ int rt_run_original(void) {
      * through Steam's Proton when it is not. Neither: say so on screen and start nothing. */
     char exe[700], runner[700], text[1400], prefix[800], root[700] = "";
     if (!rt_game_dir[0]) {
-        rt_say("There is no game folder yet.\n\nPick the folder that holds sh3.exe and data/ first.");
+        rt_say("There is no game folder yet.\n\nIn Options, pick Game folder for the folder that holds sh3.exe and "
+               "data/. Or start the port with that folder as its argument, or set SH3_DIR.");
         return 0;
     }
     snprintf(exe, sizeof exe, "%s/sh3.exe", rt_game_dir);
@@ -1850,6 +1930,19 @@ int main(int argc, char **argv) {
             dir[0] = 0;
         }
 #endif /* PORT_LAUNCHER_ONLY */
+#elif !defined(__SWITCH__)
+        /* Linux: the desktop's folder picker on the first run, unless RecompLauncher started us (it gives the
+         * folder with --game). No zenity, kdialog or yad installed: no dialog, and the launcher opens so the
+         * Options > Game folder row can say how to give the folder instead. */
+        if (!under_launcher())
+            while (!dir[0]) {
+                char picked[700];
+                const char *why;
+                if (!rt_pick_game_folder(start, picked, sizeof picked)) break;
+                if (!(why = rt_game_path(picked, dir, sizeof dir))) break;
+                rt_say(why);
+                dir[0] = 0;
+            }
 #endif
     }
 #endif

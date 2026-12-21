@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Linux port as an AppImage: one file, double click or run it, and the game folder is its argument or picked on
-# the first run.
+# the first run by the port itself (zenity, kdialog or yad).
 #
 #   bash tools/make-appimage.sh                # -> dist/sh3-pc-<version>-Linux-x64.AppImage
 #   bash tools/make-appimage.sh --appdir-only  # only build build/AppDir, then stop: no tools needed
@@ -71,18 +71,8 @@ if [ ! -x "$DATA/sh3" ] || ! cmp -s "$HERE/usr/bin/sh3" "$DATA/sh3" 2>/dev/null;
     cp "$HERE/usr/bin/sh3" "$DATA/sh3"
     chmod +x "$DATA/sh3"
 fi
-# No folder on the command line and none remembered: ask for it once with the desktop's own dialog.
-if [ "$#" -eq 0 ] && [ -z "${SH3_DIR:-}" ] && ! grep -qs '^game=' "$DATA/sh3-pc.ini"; then
-    dir=""
-    if command -v zenity >/dev/null 2>&1; then
-        dir=$(zenity --file-selection --directory \
-              --title="Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/" 2>/dev/null || true)
-    elif command -v kdialog >/dev/null 2>&1; then
-        dir=$(kdialog --getexistingdirectory "$HOME" \
-              --title="Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/" 2>/dev/null || true)
-    fi
-    if [ -n "$dir" ]; then set -- "$dir"; fi
-fi
+# The port itself asks for the game folder when it has none (zenity, kdialog or yad), the same way from the
+# AppImage, the tarball and the Options > Game folder row, so there is no dialog here.
 cd "$DATA"
 exec "$DATA/sh3" "$@"
 APPRUN

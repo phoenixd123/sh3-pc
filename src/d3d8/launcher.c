@@ -281,6 +281,9 @@ static Opt opts[] = {
 #define ROW_MOD (N_OPTS + 4)
 #define ROW_MODERNIZED (N_OPTS + 5)  /* Silent Hill 3 Modernized: started, not staged - see rt.h */
 #define ROW_BACK (N_OPTS + 6)
+#elif !defined(__SWITCH__)
+#define ROW_FOLDER N_OPTS  /* Linux: the desktop's folder picker (zenity, kdialog or yad) */
+#define ROW_BACK (N_OPTS + 1)
 #else
 #define ROW_BACK N_OPTS
 #endif
@@ -690,7 +693,7 @@ static void credits(void) {
 
 /* What the last folder pick said, under the hint until the next key. */
 static const char *row_note;
-#ifdef _WIN32
+#ifndef __SWITCH__
 
 /* Right-aligned at x_right, shortened from the left when it is too wide: the end of a path is what tells two
  * installs apart. */
@@ -719,12 +722,14 @@ static void draw_options(int sel) {
         int y = 126 + i * 33;
         uint32_t c = i == sel ? C_SEL : C_TEXT;
         if (i == ROW_BACK) { text_c(y + 16, 30, c, "Back"); continue; }
-#ifdef _WIN32
+#ifndef __SWITCH__
         if (i == ROW_FOLDER) {
             text(140, y, 30, c, "Game folder");
-            path_text(y, CW - 140, 36, c, rt_game_dir);
+            path_text(y, CW - 140, 36, c, rt_game_dir[0] ? rt_game_dir : "Not set");
             continue;
         }
+#endif
+#ifdef _WIN32
         if (i == ROW_DISC) {
             text(140, y, 30, c, "Game disc or file");
             continue;
@@ -911,6 +916,18 @@ static void options(void) {
                 if (row_note) rt_log("launcher: %s", row_note);
             }
             else if (got) use_game_dir(dir);
+        }
+#elif !defined(__SWITCH__)
+        /* Game folder: the desktop's folder picker (zenity, kdialog or yad), then the same check and save as
+         * Windows: a folder that does not hold sh3.exe and data/ is named as such and changes nothing. */
+        if (sel == ROW_FOLDER && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            char picked[700], dir[700];
+            if (rt_pick_game_folder(rt_game_dir, picked, sizeof picked)) {
+                const char *why = rt_game_path(picked, dir, sizeof dir);
+                if (why) rt_say(why);
+                else use_game_dir(dir);
+            } else
+                row_note = "No folder dialog: install zenity or kdialog, or start the port with the folder as its argument";
         }
 #endif
 #ifdef _WIN32

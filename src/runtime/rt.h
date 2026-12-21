@@ -63,10 +63,12 @@ extern char rt_game_dir[512];        /* folder with sh3.exe and data/ */
 const char *rt_game_path(const char *path, char *dir, size_t n);
 int rt_set_game_dir(const char *dir);  /* 1 when the port now runs from that folder */
 void rt_say(const char *text);         /* the log, and a message box when there is one */
-#ifdef _WIN32
-/* The Options rows' pickers: the folder dialog for the install, the open-file dialogs for sh3.exe or a disc and
- * for a mod archive. */
+#ifndef __SWITCH__
+/* The Options > Game folder picker: the shell's folder dialog on Windows; zenity, kdialog or yad on Linux. */
 int rt_pick_game_folder(const char *start, char *out, size_t n);
+#endif
+#ifdef _WIN32
+/* The Options rows' pickers: the open-file dialogs for sh3.exe or a disc and for a mod archive. */
 int rt_pick_game_disc(const char *start, char *out, size_t n);
 int rt_pick_mod_zip(char *out, size_t n);
 int rt_pick_game_archive(char *out, size_t n);

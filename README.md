@@ -486,7 +486,8 @@ For a test run, `SH3_UPDATE_API` points the check at another address (a local st
 ## Linux and AppImage
 
 The port builds on Linux x86-64 from your own copy of the game, and the launcher is the same one Windows gets —
-Resolution, Window, Game threads, Widescreen, Filter and Camera, with the game's own menu sounds. Two commands:
+Resolution, Window, Game threads, Widescreen, Filter and Camera, plus **Game folder** to pick the install, with
+the game's own menu sounds. Two commands:
 
 ```sh
 bash tools/regen.sh          # once, from your own game/sh3.exe
@@ -509,8 +510,10 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `sh3-pc.ini` lives, so the game folder is remembered between runs. Under RecompLauncher the AppImage is unpacked
   into a plain folder and kept by the launcher: `AppRun` runs in place, copies nothing, and everything the port
   writes goes in `RECOMPLAUNCHER_DATA`.
-- **The first run asks for the game folder** with zenity or kdialog, when neither a folder argument nor a saved
-  one is there.
+- **The first run asks for the game folder** with zenity, kdialog or yad, when neither a folder argument nor a
+  saved one is there. The port runs that dialog itself, so the AppImage, the `.tar.gz` and **Options > Game folder**
+  all ask the same way. With none of the three installed, start the port with the folder as its argument or set
+  `SH3_DIR` (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.0-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing.
