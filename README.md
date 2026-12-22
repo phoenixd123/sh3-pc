@@ -541,10 +541,13 @@ port is not in the RecompLauncher catalog yet, so install it from the
 - **Easy Setup** asks for the folder that holds `sh3.exe` and `data/`, and passes it to the launcher with
   `--game <folder>`.
 - **Settings** on the game page: Resolution (720p to 4K and ultrawide 21:9), Window mode, V-Sync and frame rate,
-  Game threads, Widescreen, Filter and Camera. They are written to `sh3.ini` in the game folder, the same file the
-  launcher's Options screen edits. In the launcher-only release the copy's own `sh3.exe` ignores `sh3.ini`; they
-  apply to a build made from your copy.
-- **Saves** are `savedata/` in the game folder.
+  Game threads, Widescreen, Filter and Camera. They are written to `{data}/sh3.ini` in RecompLauncher's data
+  folder (`RECOMPLAUNCHER_DATA`), the same file the launcher's Options screen edits when RecompLauncher runs it.
+  Outside RecompLauncher the file is `sh3.ini` in the game folder. In the launcher-only release the copy's own
+  `sh3.exe` ignores `sh3.ini`; they apply to a build made from your copy.
+- **Saves** are `{data}/savedata` in RecompLauncher's data folder (`RECOMPLAUNCHER_DATA`). The copy's own
+  `sh3.exe` keeps its saves in `savedata/` in the game folder, so the launcher copies the newer files there when
+  the game ends, and copies files RecompLauncher restored or synced in back to the game folder before Play.
 - **Recomp Achievements**: the port carries the events SDK (`third_party/recomp_achievements`, licence 1.0), tells
   RecompLauncher who it is, reports every presented frame, and fires its events from its own code. The current
   event is `first_save` (the first save file written to `savedata/` after the game starts). The full list is
@@ -552,7 +555,8 @@ port is not in the RecompLauncher catalog yet, so install it from the
   events the port fires and the starter list in [docs/achievements-list.json](docs/achievements-list.json).
   Outside RecompLauncher the SDK does nothing.
 - **Under RecompLauncher** (`RECOMPLAUNCHER=1`) the launcher does not update itself: RecompLauncher installs each
-  release. `sh3-pc.ini` is kept in `RECOMPLAUNCHER_DATA`.
+  release. Everything the launcher writes goes in `RECOMPLAUNCHER_DATA`: `sh3-pc.ini` (the game folder), `sh3.ini`
+  (the settings) and `savedata/` (the saves), plus the first-launch credits marker.
 
 ### Features
 

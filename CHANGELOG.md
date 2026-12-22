@@ -2,6 +2,20 @@
 
 ## 1.18.0 - Recomp Achievements, 4K and ultrawide, and `vsync=0`
 
+- **RecompLauncher: the game opens again on Windows and Linux**: `recomplauncher.json` named
+  `{input:game}/sh3.ini` as its settings file and `{input:game}/savedata` as its saves. RecompLauncher fills only
+  its own folders (`{install}`, `{data}`) into a settings path, never `{input:game}`, so it tried to write a folder
+  named `{input:game}` as it was: on Windows that is an invalid name ("The directory name is invalid (os error
+  267)", shown as "Couldn't write its settings: ..."), and on Linux the same write fails with "Read-only file
+  system (os error 30)" when the launcher's working folder is read only, as in an AppImage. Both now live in
+  `{data}` (`RECOMPLAUNCHER_DATA`): the settings file is `{data}/sh3.ini`, which the launcher's Options screen,
+  `read_ini` and `rt_ini_set` read and write there under RecompLauncher (`rt_ini_path`), and the saves are
+  `{data}/savedata`. The copy's own `sh3.exe` still saves in the game folder's `savedata/`, so `saves_sync`
+  copies newer files to `{data}/savedata` when the game ends and puts back files RecompLauncher restored or
+  synced in before Play. The first-launch credits marker goes in `{data}` too, and `sh3-pc.ini` already did.
+  Not tested against a running RecompLauncher or a game copy: checked by compiling the Windows and Linux builds
+  and by `tests/run.sh`.
+
 - **RecompLauncher support ready, listing coming**: every release carries `recomplauncher.json`, so
   RecompLauncher can install and update the launcher, ask for your game folder once, and show Resolution, Window
   mode, V-Sync and frame rate, Game threads, Widescreen, Filter and Camera on the game page. The port is not in

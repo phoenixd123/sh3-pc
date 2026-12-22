@@ -20,7 +20,7 @@
     {
       "id": "main",
       "format": "ini",
-      "file": [{ "path": "{input:game}/sh3.ini" }],
+      "file": [{ "path": "{data}/sh3.ini" }],
       "new": {
         "resolution": "1280x720",
         "fullscreen": "0",
@@ -32,7 +32,7 @@
       }
     }
   ],
-  "saves": ["{input:game}/savedata"],
+  "saves": ["{data}/savedata"],
   "settings": [
     {
       "id": "resolution",

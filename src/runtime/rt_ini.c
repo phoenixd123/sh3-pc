@@ -7,6 +7,17 @@
 
 void rt_log(const char *fmt, ...); /* rt_core.c */
 
+/* Where sh3.ini is: "sh3.ini" in the game folder, or RecompLauncher's data folder ({data}/sh3.ini, given as
+ * RECOMPLAUNCHER_DATA) when the launcher runs us. RecompLauncher keeps a game's settings in {data} and never
+ * writes into the player's own copy. */
+const char *rt_ini_path(void) {
+    static char path[1024];
+    const char *data = getenv("RECOMPLAUNCHER_DATA");
+    if (!data || !*data) return "sh3.ini";
+    snprintf(path, sizeof path, "%s/sh3.ini", data);
+    return path;
+}
+
 /* An uncommented "key = value" line: spaces around the key and the '=' are optional, as in the game's own
  * sscanf(" key = ") parsers. */
 static int sets_key(const char *line, const char *key) {
@@ -21,7 +32,8 @@ static int sets_key(const char *line, const char *key) {
 void rt_ini_set(const char *key, const char *val) {
     char *lines[512], line[288], set[288];
     int n = 0, last = -1;
-    FILE *f = fopen("sh3.ini", "r");
+    const char *ini = rt_ini_path();
+    FILE *f = fopen(ini, "r");
     while (f && n < 512 && fgets(line, sizeof line, f)) lines[n++] = strdup(line);
     if (f) fclose(f);
     for (int i = 0; i < n; i++)
@@ -38,7 +50,7 @@ void rt_ini_set(const char *key, const char *val) {
             lines[n - 1] = joined;
         }
     } else if (n < 512) lines[n++] = strdup(set);
-    if (!(f = fopen("sh3.ini", "w"))) {
+    if (!(f = fopen(ini, "w"))) {
         for (int i = 0; i < n; i++) free(lines[i]);
         rt_log("sh3.ini: can't write %s", key);
         return;

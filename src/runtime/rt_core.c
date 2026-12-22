@@ -513,7 +513,7 @@ void launcher_run(void);  /* src/d3d8/launcher.c */
  * core, trace=1 to log every bridged call, log=1 to write sh3.log on the Switch. */
 uint32_t rt_res_w = 1280, rt_res_h = 720;
 static void read_ini(void) {
-    FILE *ini = fopen("sh3.ini", "r");
+    FILE *ini = fopen(rt_ini_path(), "r");
     char line[128], word[32];
     unsigned a, b, cores = 3;
     float f;
@@ -1358,6 +1358,70 @@ static int under_launcher(void) {
     const char *e = getenv("RECOMPLAUNCHER");
     return e && *e && strcmp(e, "0");
 }
+
+/* RecompLauncher keeps a game's saves in its data folder ({data}/savedata, given as RECOMPLAUNCHER_DATA) and
+ * backs them up from there, never from the player's own copy. The 2003 sh3.exe keeps its saves in savedata/
+ * under its own folder, so the launcher copies files between the two around a game run: a file goes over when
+ * the other side has none, or an older one, so neither side's newer file is lost. Before Play, saves that
+ * RecompLauncher restored or synced in go to the game folder; when the game ends, its saves go to {data}. */
+static int copy_newer(const char *src, const char *dst) {
+    stat_t s, d;
+    if (stat(src, &s) != 0 || S_ISDIR(s.st_mode)) return 0;
+    if (stat(dst, &d) == 0 && !S_ISDIR(d.st_mode) && d.st_size == s.st_size && d.st_mtime >= s.st_mtime) return 0;
+    FILE *in = fopen(src, "rb");
+    if (!in) return 0;
+    FILE *out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    char buf[8192];
+    size_t n;
+    int ok = 1;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+        if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+    fclose(in);
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+static void saves_sync(int to_game) {
+    const char *data = getenv("RECOMPLAUNCHER_DATA");
+    if (!data || !*data || !rt_game_dir[0]) return;
+    char from[900], to[900], src[1300], dst[1300];
+    if (to_game) {
+        snprintf(from, sizeof from, "%s/savedata", data);
+        snprintf(to, sizeof to, "%s/savedata", rt_game_dir);
+    } else {
+        snprintf(from, sizeof from, "%s/savedata", rt_game_dir);
+        snprintf(to, sizeof to, "%s/savedata", data);
+    }
+    if (!is_folder(from)) return;
+    if (!is_folder(to)) mkdir(to, 0755);
+    int n = 0;
+#ifdef _WIN32
+    WIN32_FIND_DATAA fd;
+    snprintf(src, sizeof src, "%s/*", from);
+    HANDLE h = FindFirstFileA(src, &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
+        snprintf(src, sizeof src, "%s/%s", from, fd.cFileName);
+        snprintf(dst, sizeof dst, "%s/%s", to, fd.cFileName);
+        n += copy_newer(src, dst);
+    } while (FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR *d = opendir(from);
+    struct dirent *e;
+    if (!d) return;
+    while ((e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(src, sizeof src, "%s/%s", from, e->d_name);
+        snprintf(dst, sizeof dst, "%s/%s", to, e->d_name);
+        n += copy_newer(src, dst);
+    }
+    closedir(d);
+#endif
+    if (n) rt_log("launcher: saves: %d file(s) copied %s", n, to_game ? "to the game folder" : "to RecompLauncher's data folder");
+}
 #endif
 
 int rt_run_original(void) {
@@ -1425,6 +1489,7 @@ int rt_run_original(void) {
     memset(&si, 0, sizeof si);
     si.cb = sizeof si;
     snprintf(text, sizeof text, "\"%s\"", exe);
+    saves_sync(1);
     if (!CreateProcessA(exe, text, NULL, NULL, FALSE, 0, NULL, rt_game_dir, &si, &pi)) {
         snprintf(why, sizeof why,
                  "The game's sh3.exe could not be started (error %lu).\n\nIt may need the compatibility mode the "
@@ -1438,6 +1503,7 @@ int rt_run_original(void) {
     rt_window_hide();
     rt_watch_child(pi.hProcess);
     CloseHandle(pi.hProcess);
+    saves_sync(0);
     return 1;
 #elif !defined(__SWITCH__)
     /* Linux: the copy's own sh3.exe is a Windows program, so it runs through Wine when one is installed, or
@@ -1460,7 +1526,9 @@ int rt_run_original(void) {
         char *argv[] = {runner, exe, NULL};
         rt_log("launcher: starting the copy's own %s with %s", exe, runner);
         rt_window_hide();
+        saves_sync(1);
         run_wait(argv, rt_game_dir);
+        saves_sync(0);
         return 1;
     }
     if (find_proton(runner, sizeof runner)) {
@@ -1485,7 +1553,9 @@ int rt_run_original(void) {
         char *argv[] = {runner, "run", exe, NULL};
         rt_log("launcher: starting the copy's own %s with Proton (%s)", exe, runner);
         rt_window_hide();
+        saves_sync(1);
         run_wait(argv, rt_game_dir);
+        saves_sync(0);
         return 1;
     }
     rt_say("Silent Hill 3 needs Wine or Steam's Proton to start the copy's own sh3.exe on Linux.\n\n"

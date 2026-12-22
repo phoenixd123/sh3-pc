@@ -304,7 +304,7 @@ static int ini_value(const char *line, const char *key, char *val) {
  * to the file does not need the launcher restarted. A personal key is about 96 characters, which the 32 byte
  * value the Options rows use is far too small for. */
 static int ini_nexus_key(void) {
-    FILE *f = fopen("sh3.ini", "r");
+    FILE *f = fopen(rt_ini_path(), "r");
     char line[256], k[192];
     rt_nexus_key[0] = 0;
     while (f && fgets(line, sizeof line, f))
@@ -364,7 +364,7 @@ static void gfx_mod_sync(void) {
 #endif
 
 static void ini_load(void) {
-    FILE *f = fopen("sh3.ini", "r");
+    FILE *f = fopen(rt_ini_path(), "r");
     char line[256], val[32];
     for (int i = 0; i < N_OPTS; i++) opts[i].cur = opts[i].def;
 #ifdef _WIN32
@@ -395,11 +395,11 @@ static void ini_load(void) {
 static void ini_save(void) {
     char *lines[512];
     int n = 0;
-    FILE *f = fopen("sh3.ini", "r");
+    FILE *f = fopen(rt_ini_path(), "r");
     char line[256], val[32];
     while (f && n < 512 && fgets(line, sizeof line, f)) lines[n++] = strdup(line);
     if (f) fclose(f);
-    if (!(f = fopen("sh3.ini", "w"))) { rt_log("launcher: can't write sh3.ini"); return; }
+    if (!(f = fopen(rt_ini_path(), "w"))) { rt_log("launcher: can't write %s", rt_ini_path()); return; }
     for (int i = 0; i < N_OPTS; i++) {
         Opt *o = &opts[i];
         if (o->cur == o->was) continue;
@@ -654,9 +654,16 @@ static void draw_credits(int top) {
     }
 }
 
-/* The marker file that makes the credits a first-launch screen, next to the saves (or beside the exe if there
- * is no savedata/ yet). NULL when neither can be opened. */
+/* The marker file that makes the credits a first-launch screen: in RecompLauncher's data folder when the launcher
+ * runs us, else next to the saves (or beside the exe if there is no savedata/ yet). NULL when none can be opened. */
 static FILE *credits_file(const char *mode) {
+    static char data_marker[1024];
+    const char *data = getenv("RECOMPLAUNCHER_DATA");
+    if (data && *data) {
+        snprintf(data_marker, sizeof data_marker, "%s/port-credits", data);
+        FILE *f = fopen(data_marker, mode);
+        if (f) return f;
+    }
     static const char *where[] = {"savedata/port-credits", "port-credits"};
     for (int i = 0; i < 2; i++) {
         FILE *f = fopen(where[i], mode);
