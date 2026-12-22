@@ -282,7 +282,7 @@ static Opt opts[] = {
 #define ROW_MODERNIZED (N_OPTS + 5)  /* Silent Hill 3 Modernized: started, not staged - see rt.h */
 #define ROW_BACK (N_OPTS + 6)
 #elif !defined(__SWITCH__)
-#define ROW_FOLDER N_OPTS  /* Linux: the desktop's folder picker (zenity, kdialog or yad) */
+#define ROW_FOLDER N_OPTS  /* Linux: the desktop's folder picker (zenity, kdialog, yad, qarma or matedialog) */
 #define ROW_BACK (N_OPTS + 1)
 #else
 #define ROW_BACK N_OPTS
@@ -925,8 +925,9 @@ static void options(void) {
             else if (got) use_game_dir(dir);
         }
 #elif !defined(__SWITCH__)
-        /* Game folder: the desktop's folder picker (zenity, kdialog or yad), then the same check and save as
-         * Windows: a folder that does not hold sh3.exe and data/ is named as such and changes nothing. */
+        /* Game folder: the desktop's folder picker (zenity, kdialog, yad, qarma or matedialog), then the same
+         * check and save as Windows: a folder that does not hold sh3.exe and data/ is named as such and changes
+         * nothing. */
         if (sel == ROW_FOLDER && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
             char picked[700], dir[700];
             if (rt_pick_game_folder(rt_game_dir, picked, sizeof picked)) {
@@ -934,7 +935,7 @@ static void options(void) {
                 if (why) rt_say(why);
                 else use_game_dir(dir);
             } else
-                row_note = "No folder dialog: install zenity or kdialog, or start the port with the folder as its argument";
+                row_note = "No folder dialog: start with the folder as its argument or set SH3_DIR";
         }
 #endif
 #ifdef _WIN32

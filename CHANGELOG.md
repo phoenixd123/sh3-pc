@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.18.2 - Linux: the game folder is found on more systems
+
+- **Linux: the game folder is accepted however the copy is laid out**: a picked folder (or `--game` argument) that
+  holds the install in a folder of its own - the wrapper an archive was unpacked into - now finds it, up to three
+  folders down, and `sh3.exe` and `data/` are matched without regard to letter case, because Linux file systems
+  tell `SH3.EXE` from `sh3.exe` and copies made on Windows can spell them either way. `load_exe` opens the
+  executable in the spelling the folder has, and Play starts that same path.
+- **Linux: fewer systems get stuck without a folder dialog**: qarma and matedialog (zenity's options) join zenity,
+  kdialog and yad. `AppRun` passes the folder the AppImage is in (`SH3_APPIMAGE_DIR`) and the folder it was started
+  from (`SH3_LAUNCH_DIR`), and the port uses a game copy beside the AppImage or in the folder it was started from
+  without asking. When none of the dialogs is installed, the port looks once in `~/Downloads`, `~/Desktop`,
+  `~/Documents`, `~/Games` and the folder the 2003 installer makes under `~/.wine`, Steam's Proton prefixes and
+  Lutris's prefixes, and opens the launcher with the game it finds. When the saved folder is gone, the dialog
+  opens at the AppImage's folder instead. The Options > Game folder note and the startup log now name the folder
+  argument and `SH3_DIR` when there is no dialog.
+- **Linux: the AppImage bundles SDL2's helper libraries**: the bundled SDL2 from Ubuntu 22.04 needs
+  `libdecor-0.so.0`, the X11 extension libraries, libwayland-egl/cursor and libxkbcommon, which a desktop can
+  lack; the AppImage now carries them beside SDL2, so it starts on systems without them.
+- **Linux smoke test in CI**: `.github/workflows/appimage.yml` now runs `tests/linux_smoke.sh` under Xvfb with
+  software OpenGL and stub game folders: a wrapper folder with `SH3.EXE` and `DATA` through `--game`, the folder
+  dialog (a stand-in zenity), a saved folder used without a dialog, the no-dialog search in `~/Downloads`, and
+  the packed AppImage finding the game beside itself. Not tested: the real game, Wine/Proton, or a real
+  zenity/kdialog/yad window; no game copy or Linux machine is here.
+
 ## 1.18.1 - RecompLauncher settings and saves fixed, and Linux asks for the game folder
 
 - **RecompLauncher: the game opens again on Windows and Linux**: `recomplauncher.json` named

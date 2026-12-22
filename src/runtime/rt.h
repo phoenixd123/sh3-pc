@@ -64,7 +64,8 @@ const char *rt_game_path(const char *path, char *dir, size_t n);
 int rt_set_game_dir(const char *dir);  /* 1 when the port now runs from that folder */
 void rt_say(const char *text);         /* the log, and a message box when there is one */
 #ifndef __SWITCH__
-/* The Options > Game folder picker: the shell's folder dialog on Windows; zenity, kdialog or yad on Linux. */
+/* The Options > Game folder picker: the shell's folder dialog on Windows; zenity, kdialog, yad, qarma or
+ * matedialog on Linux. */
 int rt_pick_game_folder(const char *start, char *out, size_t n);
 #endif
 #ifdef _WIN32

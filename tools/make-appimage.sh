@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The Linux port as an AppImage: one file, double click or run it, and the game folder is its argument or picked on
-# the first run by the port itself (zenity, kdialog or yad).
+# The Linux port as an AppImage: one file, double click or run it, and the game folder is its argument, found beside
+# the AppImage, or picked on the first run by the port itself (zenity, kdialog, yad, qarma or matedialog).
 #
 #   bash tools/make-appimage.sh                # -> dist/sh3-pc-<version>-Linux-x64.AppImage
 #   bash tools/make-appimage.sh --appdir-only  # only build build/AppDir, then stop: no tools needed
@@ -11,11 +11,12 @@
 # is unpacked into a plain folder and the launcher keeps it: AppRun runs in place, and RECOMPLAUNCHER_DATA is where
 # everything this port writes goes.
 #
-# SDL2 is bundled by linuxdeploy when LINUXDEPLOY names one; without it the AppImage uses the SDL2 the system has.
-# appimagetool makes the file: https://github.com/AppImage/appimagetool/releases
+# SDL2 and the helper libraries it needs are copied from this machine's packages, the way linuxdeploy does; with
+# LINUXDEPLOY set, linuxdeploy bundles everything instead. appimagetool makes the file:
+# https://github.com/AppImage/appimagetool/releases
 set -eu
 cd "$(dirname "$0")/.." || exit 1
-VERSION=${VERSION:-1.18.1}
+VERSION=${VERSION:-1.18.2}
 BIN=${BIN:-build/linux/sh3}
 APPDIR=${APPDIR:-build/AppDir}
 OUT=${OUT:-dist/sh3-pc-$VERSION-Linux-x64.AppImage}
@@ -33,12 +34,20 @@ install -Dm644 recomplauncher.json "$APPDIR/recomplauncher.json"
 ln -sf usr/share/icons/hicolor/512x512/apps/sh3-pc.png "$APPDIR/sh3-pc.png"
 ln -sf usr/bin/sh3 "$APPDIR/sh3-pc"
 
-# SDL2 from the system, so the file runs where SDL2 is not installed. linuxdeploy does the same and more.
-for so in /usr/lib/x86_64-linux-gnu/libSDL2-2.0.so.0 /usr/lib64/libSDL2-2.0.so.0 /usr/lib/libSDL2-2.0.so.0; do
-    if [ -f "$so" ]; then
-        install -Dm644 "$so" "$APPDIR/usr/lib/$(basename "$so")"
-        echo "bundled $so"
-    fi
+# SDL2 from the system, so the file runs where SDL2 is not installed, with the libraries it links that a desktop
+# can lack: libdecor, the X11 extension libraries, libwayland-egl/cursor and libxkbcommon. The ones linuxdeploy
+# leaves to the system too (libc, libX11, libxcb, libwayland-client, libdrm, libgbm, libasound, libpulse, GL) stay
+# out. linuxdeploy does the same and more when LINUXDEPLOY names one.
+for so in libSDL2-2.0.so.0 libdecor-0.so.0 libwayland-egl.so.1 libwayland-cursor.so.0 libxkbcommon.so.0 \
+          libXext.so.6 libXcursor.so.1 libXinerama.so.1 libXi.so.6 libXfixes.so.3 libXrandr.so.2 libXss.so.1 \
+          libXxf86vm.so.1; do
+    for dir in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
+        if [ -f "$dir/$so" ]; then
+            install -Dm644 "$dir/$so" "$APPDIR/usr/lib/$so"
+            echo "bundled $so"
+            break
+        fi
+    done
 done
 
 cat > "$APPDIR/sh3-pc.desktop" <<'DESKTOP'
@@ -65,14 +74,22 @@ export LD_LIBRARY_PATH
 if [ -n "${RECOMPLAUNCHER:-}" ] && [ "$RECOMPLAUNCHER" != "0" ]; then
     exec "$HERE/usr/bin/sh3" "$@"
 fi
+# Shown to the port: the folder this AppImage is in and the folder it was started from, so a game copy unpacked
+# beside it, or in the folder it was started from, is found without a folder dialog.
+if [ -n "${APPIMAGE:-}" ]; then
+    SH3_APPIMAGE_DIR=$(dirname "$APPIMAGE")
+    export SH3_APPIMAGE_DIR
+fi
+SH3_LAUNCH_DIR=$PWD
+export SH3_LAUNCH_DIR
 DATA=${SH3_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/sh3-pc}
 mkdir -p "$DATA"
 if [ ! -x "$DATA/sh3" ] || ! cmp -s "$HERE/usr/bin/sh3" "$DATA/sh3" 2>/dev/null; then
     cp "$HERE/usr/bin/sh3" "$DATA/sh3"
     chmod +x "$DATA/sh3"
 fi
-# The port itself asks for the game folder when it has none (zenity, kdialog or yad), the same way from the
-# AppImage, the tarball and the Options > Game folder row, so there is no dialog here.
+# The port itself finds or asks for the game folder when it has none (zenity, kdialog, yad, qarma or matedialog),
+# the same way from the AppImage, the tarball and the Options > Game folder row, so there is no dialog here.
 cd "$DATA"
 exec "$DATA/sh3" "$@"
 APPRUN
@@ -82,8 +99,8 @@ if [ -n "${LINUXDEPLOY:-}" ]; then
     "$LINUXDEPLOY" --appdir "$APPDIR" --executable "$APPDIR/usr/bin/sh3" \
         --desktop-file "$APPDIR/sh3-pc.desktop" --icon-file "$APPDIR/sh3-pc.png"
 else
-    echo "note: LINUXDEPLOY is not set, so SDL2 is not bundled: the AppImage uses the system's SDL2."
-    echo "      to bundle it: LINUXDEPLOY=/path/to/linuxdeploy bash tools/make-appimage.sh"
+    echo "note: LINUXDEPLOY is not set: SDL2 and its helper libraries come from this machine's packages."
+    echo "      to let linuxdeploy bundle everything: LINUXDEPLOY=/path/to/linuxdeploy bash tools/make-appimage.sh"
 fi
 
 if [ "${1:-}" = "--appdir-only" ]; then

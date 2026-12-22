@@ -461,8 +461,24 @@ static recomp_func_t find_bridge(const char *name) {
 
 recomp_func_t rt_bridge(const char *name) { return find_bridge(name); }
 
+#if !defined(_WIN32) && !defined(__SWITCH__)
+static int find_entry_ci(const char *dir, const char *name, char *out, size_t n);
+#endif
 static uint32_t load_exe(const char *path) {
     FILE *f = fopen(path, "rb");
+#if !defined(_WIN32) && !defined(__SWITCH__)
+    if (!f) {
+        /* Linux tells letter case apart: a copy made on Windows can spell the exe SH3.EXE or Sh3.exe. */
+        char dir[600], found[300], real[900];
+        const char *slash = strrchr(path, '/');
+        int dl = slash ? (int)(slash - path) : 0;
+        snprintf(dir, sizeof dir, "%.*s", dl, path);
+        if (find_entry_ci(dl ? dir : ".", slash ? slash + 1 : path, found, sizeof found)) {
+            snprintf(real, sizeof real, "%s%s%s", dl ? dir : "", dl ? "/" : "", found);
+            f = fopen(real, "rb");
+        }
+    }
+#endif
     if (!f) rt_fatal("cannot open %s/%s", rt_game_dir, path);
     fseek(f, 0, SEEK_END);
     long n = ftell(f);
@@ -626,19 +642,93 @@ static int is_folder(const char *p) {
     return p && *p && stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-static long exe_bytes(const char *dir) {
-    char p[600];
+#if !defined(_WIN32) && !defined(__SWITCH__)
+/* Linux file systems tell letter case apart, Windows and the Switch do not: a copy made on Windows can spell the
+ * game SH3.EXE, and its folder DATA or Data. The exact name wins; otherwise the first entry whose letters match
+ * without case. 1 and the real name in out when found. */
+static int find_entry_ci(const char *dir, const char *name, char *out, size_t n) {
+    char p[700];
     stat_t st;
-    snprintf(p, sizeof p, "%s/sh3.exe", dir);
+    snprintf(p, sizeof p, "%s/%s", dir, name);
+    if (stat(p, &st) == 0) {
+        snprintf(out, n, "%s", name);
+        return 1;
+    }
+    DIR *d = opendir(*dir ? dir : ".");
+    struct dirent *e;
+    int found = 0;
+    while (d && (e = readdir(d)))
+        if (!strcasecmp(e->d_name, name)) {
+            snprintf(out, n, "%s", e->d_name);
+            found = 1;
+            break;
+        }
+    if (d) closedir(d);
+    return found;
+}
+#endif
+
+/* The copy's own executable in dir, in the spelling the folder has: its path in out, 1 when it is a file. */
+static int game_exe_path(const char *dir, char *out, size_t n) {
+#if !defined(_WIN32) && !defined(__SWITCH__)
+    char name[300];
+    if (!find_entry_ci(dir, "sh3.exe", name, sizeof name)) return 0;
+    snprintf(out, n, "%s/%s", dir, name);
+#else
+    snprintf(out, n, "%s/sh3.exe", dir);
+#endif
+    stat_t st;
+    return stat(out, &st) == 0 && !S_ISDIR(st.st_mode);
+}
+
+static long exe_bytes(const char *dir) {
+    char p[700];
+    stat_t st;
+    if (!game_exe_path(dir, p, sizeof p)) return -1;
     return stat(p, &st) == 0 && !S_ISDIR(st.st_mode) ? (long)st.st_size : -1;
 }
 
 static int game_folder(const char *dir) {
-    char p[600];
+    char p[700], exe[700];
+    stat_t st;
     if (!is_folder(dir)) return 0;
+#if !defined(_WIN32) && !defined(__SWITCH__)
+    char name[300];
+    if (!find_entry_ci(dir, "data", name, sizeof name)) return 0;
+    snprintf(p, sizeof p, "%s/%s", dir, name);
+#else
     snprintf(p, sizeof p, "%s/data", dir);
-    return exe_bytes(dir) > 0 && is_folder(p);
+#endif
+    return stat(p, &st) == 0 && S_ISDIR(st.st_mode) && game_exe_path(dir, exe, sizeof exe);
 }
+
+#if !defined(_WIN32) && !defined(__SWITCH__)
+/* The game folder at dir or below it, up to depth folders down: the wrapper folder an archive was unpacked into,
+ * or the folder above the install. Hidden folders, savedata, mods and symlinks are skipped. 1 and the folder in
+ * out when one holds sh3.exe and data/. */
+static int find_game_below(const char *dir, int depth, char *out, size_t n) {
+    if (game_folder(dir)) {
+        snprintf(out, n, "%s", dir);
+        return 1;
+    }
+    if (depth <= 0) return 0;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    struct dirent *e;
+    int found = 0;
+    while (!found && (e = readdir(d))) {
+        if (e->d_name[0] == '.') continue;
+        if (!strcasecmp(e->d_name, "savedata") || !strcasecmp(e->d_name, "mods")) continue;
+        char sub[900];
+        snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name);
+        struct stat st;
+        if (lstat(sub, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        found = find_game_below(sub, depth - 1, out, n);
+    }
+    closedir(d);
+    return found;
+}
+#endif
 
 /* The folder the port's own executable is in. On the Switch it is where the NRO and the game go. */
 static int port_dir(char *out, size_t n) {
@@ -873,6 +963,14 @@ const char *rt_game_path(const char *given, char *dir, size_t n) {
             snprintf(dir, n, "%s", given);
             return NULL;
         }
+#if !defined(_WIN32) && !defined(__SWITCH__)
+        /* The folder picked can be the one the archive was unpacked into, with the install in a folder of its own:
+         * the game folder inside it is the one meant. */
+        if (find_game_below(given, 3, dir, n)) {
+            rt_log("launcher: the game folder is %s (inside %s)", dir, given);
+            return NULL;
+        }
+#endif
         snprintf(why, sizeof why, "That folder is not a Silent Hill 3 install:\n\n%s\n\n"
                                   "Pick the folder that holds sh3.exe and data/.", given);
         return why;
@@ -1089,22 +1187,42 @@ static int run_chooser(char *const argv[], char *out, size_t n) {
     return got;
 }
 
+/* The folder dialogs a Linux desktop may have: zenity (GNOME, Xfce, Cinnamon and most others), kdialog (KDE),
+ * yad, and qarma and matedialog, which take zenity's options. */
+static const char *const picker_tools[] = {"zenity", "kdialog", "yad", "qarma", "matedialog"};
+
+static int have_picker(void) {
+    char exe[1024];
+    for (size_t i = 0; i < sizeof picker_tools / sizeof *picker_tools; i++)
+        if (in_path(picker_tools[i], exe, sizeof exe)) return 1;
+    return 0;
+}
+
 /* Linux has no folder dialog of its own here: the desktop's picker is a program that prints the chosen folder on
- * stdout. zenity first (GNOME, Xfce and most others), then kdialog (KDE) and yad. None installed: no dialog, and
- * the caller says how to give the folder instead. */
+ * stdout. None installed: no dialog, and the caller looks in the usual places or says how to give the folder. */
 int rt_pick_game_folder(const char *start, char *out, size_t n) {
-    static const char *const tools[] = {"zenity", "kdialog", "yad"};
     static const char *const title = "Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
     const char *at = start && *start ? start : getenv("HOME");
     char exe[1024], pick[760];
     if (!out || n < 2) return 0;
     out[0] = 0;
-    for (size_t i = 0; i < sizeof tools / sizeof *tools; i++) {
-        if (!in_path(tools[i], exe, sizeof exe)) continue;
+    for (size_t i = 0; i < sizeof picker_tools / sizeof *picker_tools; i++) {
+        const char *tool = picker_tools[i];
+        if (!in_path(tool, exe, sizeof exe)) continue;
         char *argv[10];
         int a = 0;
         argv[a++] = exe;
-        if (!strcmp(tools[i], "zenity")) {
+        if (!strcmp(tool, "yad")) {
+            argv[a++] = (char *)"--file";
+            argv[a++] = (char *)"--directory";
+            argv[a++] = (char *)"--title=Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
+            if (at && *at) argv[a++] = (char *)at;
+        } else if (!strcmp(tool, "kdialog")) {
+            argv[a++] = (char *)"--getexistingdirectory";
+            argv[a++] = (char *)(at && *at ? at : ".");
+            argv[a++] = (char *)"--title";
+            argv[a++] = (char *)title;
+        } else {  /* zenity, qarma and matedialog */
             argv[a++] = (char *)"--file-selection";
             argv[a++] = (char *)"--directory";
             argv[a++] = (char *)"--title=Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
@@ -1112,16 +1230,6 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
                 snprintf(pick, sizeof pick, "--filename=%s/", at);
                 argv[a++] = pick;
             }
-        } else if (!strcmp(tools[i], "yad")) {
-            argv[a++] = (char *)"--file";
-            argv[a++] = (char *)"--directory";
-            argv[a++] = (char *)"--title=Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
-            if (at && *at) argv[a++] = (char *)at;
-        } else {
-            argv[a++] = (char *)"--getexistingdirectory";
-            argv[a++] = (char *)(at && *at ? at : ".");
-            argv[a++] = (char *)"--title";
-            argv[a++] = (char *)title;
         }
         argv[a] = NULL;
         if (run_chooser(argv, out, n)) {
@@ -1130,8 +1238,53 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
         }
         out[0] = 0;
     }
-    rt_log("launcher: no folder dialog: zenity, kdialog and yad are all missing; give the folder as an argument or "
-           "in SH3_DIR");
+    rt_log("launcher: no folder dialog: zenity, kdialog, yad, qarma and matedialog are all missing");
+    return 0;
+}
+
+/* Where the game may be without a dialog. Beside the AppImage (AppRun passes its folder in SH3_APPIMAGE_DIR) and
+ * where it was started from (SH3_LAUNCH_DIR), up to three folders down. wide adds the usual download and game
+ * folders and the folder the 2003 installer makes under Wine, Steam's Proton (and Lutris's own Wine prefixes).
+ * Only a folder that holds sh3.exe and data/ counts: 1 and the folder in out when found. */
+static int auto_game_dir(char *out, size_t n, int wide) {
+    char p[900];
+    const char *appdir = getenv("SH3_APPIMAGE_DIR"), *launch = getenv("SH3_LAUNCH_DIR"), *home = getenv("HOME");
+    if (appdir && *appdir && find_game_below(appdir, 3, out, n)) return 1;
+    if (launch && *launch && find_game_below(launch, 3, out, n)) return 1;
+    if (!wide || !home || !*home) return 0;
+    static const char *const under_home[] = {"Downloads", "Desktop", "Documents", "Games"};
+    for (size_t i = 0; i < sizeof under_home / sizeof *under_home; i++) {
+        if (snprintf(p, sizeof p, "%s/%s", home, under_home[i]) < (int)sizeof p && find_game_below(p, 3, out, n))
+            return 1;
+    }
+    static const char *const wine[] = {
+        "%s/.wine/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
+        "%s/.wine/drive_c/Program Files/KONAMI/SILENT HILL 3",
+        "%s/.wine/drive_c/KONAMI/SILENT HILL 3",
+    };
+    for (size_t i = 0; i < sizeof wine / sizeof *wine; i++) {
+        if (snprintf(p, sizeof p, wine[i], home) < (int)sizeof p && find_game_below(p, 2, out, n)) return 1;
+    }
+    static const char *const prefixes[] = {
+        "%s/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
+        "%s/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/Program Files/KONAMI/SILENT HILL 3",
+        "%s/.steam/steam/steamapps/compatdata/*/pfx/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
+        "%s/.steam/steam/steamapps/compatdata/*/pfx/drive_c/Program Files/KONAMI/SILENT HILL 3",
+        "%s/Games/*/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
+        "%s/Games/*/drive_c/Program Files/KONAMI/SILENT HILL 3",
+    };
+    for (size_t i = 0; i < sizeof prefixes / sizeof *prefixes; i++) {
+        glob_t g;
+        snprintf(p, sizeof p, prefixes[i], home);
+        if (glob(p, 0, NULL, &g) == 0) {
+            for (size_t k = 0; k < g.gl_pathc; k++)
+                if (find_game_below(g.gl_pathv[k], 2, out, n)) {
+                    globfree(&g);
+                    return 1;
+                }
+            globfree(&g);
+        }
+    }
     return 0;
 }
 
@@ -1514,8 +1667,7 @@ int rt_run_original(void) {
                "data/. Or start the port with that folder as its argument, or set SH3_DIR.");
         return 0;
     }
-    snprintf(exe, sizeof exe, "%s/sh3.exe", rt_game_dir);
-    if (!is_file(exe)) {
+    if (!game_exe_path(rt_game_dir, exe, sizeof exe)) {
         snprintf(text, sizeof text, "There is no sh3.exe in\n\n%s", rt_game_dir);
         rt_say(text);
         return 0;
@@ -1987,7 +2139,14 @@ int main(int argc, char **argv) {
         if (saved_game(dir, sizeof dir) && !game_folder(dir)) dir[0] = 0;
         if (!dir[0] && port_dir(here, sizeof here) && game_folder(here)) snprintf(dir, sizeof dir, "%s", here);
         if (!dir[0] && game_folder(".")) snprintf(dir, sizeof dir, ".");
-        if (!dir[0]) saved_game(start, sizeof start);  /* where the picker opens: the folder it used last */
+        if (!dir[0]) {  /* where the picker opens: the folder it used last, if it is still there, else the AppImage's */
+            if (!saved_game(start, sizeof start) || !is_folder(start)) start[0] = 0;
+#if !defined(_WIN32) && !defined(__SWITCH__)
+            const char *at = getenv("SH3_APPIMAGE_DIR");
+            if (!at || !*at) at = getenv("SH3_LAUNCH_DIR");
+            if (!start[0] && at && *at && is_folder(at)) snprintf(start, sizeof start, "%s", at);
+#endif
+        }
 #ifdef _WIN32
 #ifndef PORT_LAUNCHER_ONLY
         /* First launch: the shell's picker, until it names something that is the game or is closed. */
@@ -2001,18 +2160,25 @@ int main(int argc, char **argv) {
         }
 #endif /* PORT_LAUNCHER_ONLY */
 #elif !defined(__SWITCH__)
-        /* Linux: the desktop's folder picker on the first run, unless RecompLauncher started us (it gives the
-         * folder with --game). No zenity, kdialog or yad installed: no dialog, and the launcher opens so the
-         * Options > Game folder row can say how to give the folder instead. */
-        if (!under_launcher())
-            while (!dir[0]) {
-                char picked[700];
-                const char *why;
-                if (!rt_pick_game_folder(start, picked, sizeof picked)) break;
-                if (!(why = rt_game_path(picked, dir, sizeof dir))) break;
-                rt_say(why);
-                dir[0] = 0;
+        /* Linux, unless RecompLauncher started us (it gives the folder with --game): a copy unpacked beside the
+         * AppImage or where it was started from is found without a dialog. Otherwise the desktop's folder picker
+         * asks. With no picker installed, the usual places are searched once; still nothing, and the launcher
+         * opens with no game so Options > Game folder can say how to give the folder instead. */
+        if (!under_launcher() && !dir[0]) {
+            if (auto_game_dir(dir, sizeof dir, 0)) rt_log("launcher: found the game folder at %s", dir);
+            else {
+                while (!dir[0]) {
+                    char picked[700];
+                    const char *why;
+                    if (!rt_pick_game_folder(start, picked, sizeof picked)) break;
+                    if (!(why = rt_game_path(picked, dir, sizeof dir))) break;
+                    rt_say(why);
+                    dir[0] = 0;
+                }
+                if (!dir[0] && !have_picker() && auto_game_dir(dir, sizeof dir, 1))
+                    rt_log("launcher: found the game folder at %s", dir);
             }
+        }
 #endif
     }
 #endif

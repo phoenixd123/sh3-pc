@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.18.1</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.18.2</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -501,7 +501,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.18.1-Linux-x64.AppImage and dist/sh3-pc-1.18.1-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.18.2-Linux-x64.AppImage and dist/sh3-pc-1.18.2-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -509,25 +509,34 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `sh3-pc.ini` lives, so the game folder is remembered between runs. Under RecompLauncher the AppImage is unpacked
   into a plain folder and kept by the launcher: `AppRun` runs in place, copies nothing, and everything the port
   writes goes in `RECOMPLAUNCHER_DATA`.
-- **The first run asks for the game folder** with zenity, kdialog or yad, when neither a folder argument nor a
-  saved one is there. The port runs that dialog itself, so the AppImage, the `.tar.gz` and **Options > Game folder**
-  all ask the same way. With none of the three installed, start the port with the folder as its argument or set
-  `SH3_DIR` (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.1-Linux-x64.AppImage`).
+- **The first run finds the game folder**: a copy unpacked beside the AppImage, or in the folder the AppImage
+  (or `sh3`) was started from, up to three folders down, is used straight away. Otherwise the port opens the
+  desktop's folder dialog (zenity, kdialog, yad, qarma or matedialog) when neither a folder argument nor a saved
+  one is there. The port runs that dialog itself, so the AppImage, the `.tar.gz` and **Options > Game folder** all
+  ask the same way. A picked folder that holds the game in a folder of its own (the wrapper an archive unpacked
+  into), or spells it `SH3.EXE` or `DATA`, is accepted: Linux file systems tell letter case apart. With none of
+  those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
+  folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
+  game; start it with the folder as its argument or set `SH3_DIR`
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.2-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing.
-- `LINUXDEPLOY=/path/to/linuxdeploy` bundles SDL2 into the AppImage; without it the AppImage uses the SDL2 the
-  system has. `appimagetool` makes the file, and `--appdir-only` stops after `build/AppDir` for another packer.
-  `recomplauncher.json` is packed at the root of the AppImage, and the same folder is packed as the `.tar.gz`.
+- SDL2 from the build machine, with the helper libraries SDL2 links that a desktop can lack (libdecor, the X11
+  extension libraries, libwayland-egl/cursor, libxkbcommon), is bundled into the AppImage;
+  `LINUXDEPLOY=/path/to/linuxdeploy` lets linuxdeploy bundle the rest. `appimagetool` makes the file, and
+  `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
+  the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.18.1-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.18.1-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.18.2-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.18.2-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
-own `sh3.exe` through Wine or Proton, or says there is none. The file was built and unpacked by CI, not played -
-there is no Linux machine in front of this project, so your first run is its first real run. Say how it went on the
-Discord.
+own `sh3.exe` through Wine or Proton, or says there is none. CI builds it, unpacks it and runs a smoke test on a
+virtual display (`tests/linux_smoke.sh`: finding the game folder, remembering it, and the same from inside the
+AppImage) with a stub `sh3.exe`; it has not been played, because there is no Linux machine in front of this
+project and no game copy. Say how it went on the Discord.
 
 ## RecompLauncher
 
