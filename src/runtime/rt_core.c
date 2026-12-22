@@ -1826,7 +1826,14 @@ static const char *absolute_dir(const char *dir, char *out, size_t n) {
 #ifdef _WIN32
     return _fullpath(out, dir, n) ? out : dir;
 #elif !defined(__SWITCH__)
-    return realpath(dir, out) ? out : dir;
+    /* realpath given a buffer of its own writes up to PATH_MAX bytes into it: out is smaller than that, and the
+     * Ubuntu-built AppImage, fortified, aborted here at startup ("*** buffer overflow detected ***"). NULL lets
+     * realpath allocate, and the result is copied into out. */
+    char *real = realpath(dir, NULL);
+    if (!real) return dir;
+    snprintf(out, n, "%s", real);
+    free(real);
+    return out;
 #else
     (void)out;
     (void)n;

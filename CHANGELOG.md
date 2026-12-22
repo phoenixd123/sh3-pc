@@ -2,6 +2,11 @@
 
 ## 1.18.2 - Linux: the game folder is found on more systems
 
+- **Linux: the launcher starts again**: `absolute_dir` gave `realpath` a 700-byte buffer, and `realpath`
+  writes up to `PATH_MAX` (4096) bytes into the buffer it is given. The Ubuntu-built AppImage is compiled with
+  `_FORTIFY_SOURCE`, so the moment a game folder was resolved the launcher aborted with "*** buffer overflow
+  detected ***" before its window opened (without fortify it would corrupt the stack). `realpath` now allocates
+  and the result is copied into the buffer. Found by the new Linux smoke test below.
 - **Linux: the game folder is accepted however the copy is laid out**: a picked folder (or `--game` argument) that
   holds the install in a folder of its own - the wrapper an archive was unpacked into - now finds it, up to three
   folders down, and `sh3.exe` and `data/` are matched without regard to letter case, because Linux file systems
