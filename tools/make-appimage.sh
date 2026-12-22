@@ -39,7 +39,7 @@ ln -sf usr/bin/sh3 "$APPDIR/sh3-pc"
 # leaves to the system too (libc, libX11, libxcb, libwayland-client, libdrm, libgbm, libasound, libpulse, GL) stay
 # out. linuxdeploy does the same and more when LINUXDEPLOY names one.
 for so in libSDL2-2.0.so.0 libdecor-0.so.0 libwayland-egl.so.1 libwayland-cursor.so.0 libxkbcommon.so.0 \
-          libXext.so.6 libXcursor.so.1 libXinerama.so.1 libXi.so.6 libXfixes.so.3 libXrandr.so.2 libXss.so.1 \
+          libXext.so.6 libXcursor.so.1 libXinerama.so.1 libXi.so.6 libXfixes.so.3 libXrandr.so.2 libXrender.so.1 libXss.so.1 \
           libXxf86vm.so.1; do
     for dir in /usr/lib/x86_64-linux-gnu /usr/lib64 /usr/lib; do
         if [ -f "$dir/$so" ]; then
