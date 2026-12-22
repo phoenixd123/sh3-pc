@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.18.0</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.18.1</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -16,10 +16,9 @@ src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor
 <p align=center><a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a></p>
 
 > [!NOTE]
-> **RecompLauncher support is ready; the catalog listing is coming.** Every release carries a
-> `recomplauncher.json`, so [RecompLauncher](https://recomplauncher.com) can install the port, ask for your
-> Silent Hill 3 folder once, and show the port's settings on its game page. The port is not in the RecompLauncher
-> catalog yet.
+> **On RecompLauncher.** Get it from [recomplauncher.com/game/sh3-pc](https://recomplauncher.com/game/sh3-pc):
+> RecompLauncher installs the port, asks for your Silent Hill 3 folder once, and shows the port's settings on its
+> game page. Every release carries its `recomplauncher.json`.
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
 Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
@@ -502,7 +501,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.18.0-Linux-x64.AppImage and dist/sh3-pc-1.18.0-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.18.1-Linux-x64.AppImage and dist/sh3-pc-1.18.1-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -513,7 +512,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
 - **The first run asks for the game folder** with zenity, kdialog or yad, when neither a folder argument nor a
   saved one is there. The port runs that dialog itself, so the AppImage, the `.tar.gz` and **Options > Game folder**
   all ask the same way. With none of the three installed, start the port with the folder as its argument or set
-  `SH3_DIR` (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.0-Linux-x64.AppImage`).
+  `SH3_DIR` (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.1-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing.
@@ -521,8 +520,8 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   system has. `appimagetool` makes the file, and `--appdir-only` stops after `build/AppDir` for another packer.
   `recomplauncher.json` is packed at the root of the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.18.0-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.18.0-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.18.1-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.18.1-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
@@ -534,9 +533,8 @@ Discord.
 
 Every release carries a `recomplauncher.json` (at the top of the Windows zip and inside the AppImage), so
 [RecompLauncher](https://recomplauncher.com) can install the launcher, ask for your Silent Hill 3 folder once, and
-show the port's settings on its game page. **RecompLauncher support is ready and the listing is coming**: the
-port is not in the RecompLauncher catalog yet, so install it from the
-[releases page](https://github.com/phoenixd123/sh3-pc/releases) until it appears there.
+show the port's settings on its game page. The port is listed in the RecompLauncher catalog at
+[recomplauncher.com/game/sh3-pc](https://recomplauncher.com/game/sh3-pc).
 
 - **Easy Setup** asks for the folder that holds `sh3.exe` and `data/`, and passes it to the launcher with
   `--game <folder>`.

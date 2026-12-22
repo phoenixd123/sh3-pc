@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The Windows release zip: the launcher, SDL2.dll, the launcher's README.txt and recomplauncher.json, all at the top.
 #
-#   VERSION=1.18.0 bash tools/make-windows-zip.sh
+#   VERSION=1.18.1 bash tools/make-windows-zip.sh
 #
 # Needs dist/sh3-pc-launcher.exe (the built launcher) and dist/SDL2.dll in place; writes
 # dist/sh3-pc-<version>-Windows-x64.zip.
 set -eu
 cd "$(dirname "$0")/.." || exit 1
-VERSION=${VERSION:-1.18.0}
+VERSION=${VERSION:-1.18.1}
 EXE=${EXE:-dist/sh3-pc-launcher.exe}
 OUT=${OUT:-dist/sh3-pc-$VERSION-Windows-x64.zip}
 

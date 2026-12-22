@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.18.0 - Recomp Achievements, 4K and ultrawide, and `vsync=0`
+## 1.18.1 - RecompLauncher settings and saves fixed, and Linux asks for the game folder
 
 - **RecompLauncher: the game opens again on Windows and Linux**: `recomplauncher.json` named
   `{input:game}/sh3.ini` as its settings file and `{input:game}/savedata` as its saves. RecompLauncher fills only
@@ -15,6 +15,18 @@
   synced in before Play. The first-launch credits marker goes in `{data}` too, and `sh3-pc.ini` already did.
   Not tested against a running RecompLauncher or a game copy: checked by compiling the Windows and Linux builds
   and by `tests/run.sh`.
+- **Linux: the port asks for the game folder itself**: when no folder is on the command line, in `SH3_DIR` or
+  saved from an earlier run, the port opens the desktop's folder picker (zenity, kdialog or yad) on the first
+  run and from **Options > Game folder**. A folder without `sh3.exe` and `data/` is named as not valid and the
+  picker asks again; `AppRun` no longer has a picker of its own. With none of the three installed, start the port
+  with the folder as its argument or set `SH3_DIR`.
+- **Not tested**: no game copy or Linux machine is here and the Windows executables cannot run on this machine,
+  so the RecompLauncher data folder paths, `saves_sync`, the Linux folder picker and the AppImage were not run.
+  Checked by compiling the Windows and Linux builds, linking the Windows launcher, and running `tests/run.sh`.
+
+The release has the Windows launcher zip, the Linux launcher AppImage and its `.tar.gz`.
+
+## 1.18.0 - Recomp Achievements, 4K and ultrawide, and `vsync=0`
 
 - **RecompLauncher support ready, listing coming**: every release carries `recomplauncher.json`, so
   RecompLauncher can install and update the launcher, ask for your game folder once, and show Resolution, Window

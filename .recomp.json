@@ -22,5 +22,5 @@
     { "path": "recomplauncher.json", "in": "repo" },
     { "path": "recomplauncher.json", "in": "release" }
   ],
-  "notes": "Releases carry the launcher only; the game is built from your own sh3.exe (3,338,240 bytes, SHA-1 aa2aca6dba19bf510c9c2e92eefdc15e98266581). Open issues: the FMVs are skipped, a black screen after the Office Building bathroom cutscene, and stretched logos and credits. RecompLauncher support is ready; the catalog listing is coming."
+  "notes": "Releases carry the launcher only; the game is built from your own sh3.exe (3,338,240 bytes, SHA-1 aa2aca6dba19bf510c9c2e92eefdc15e98266581). Open issues: the FMVs are skipped, a black screen after the Office Building bathroom cutscene, and stretched logos and credits. Listed on RecompLauncher: https://recomplauncher.com/game/sh3-pc"
 }
