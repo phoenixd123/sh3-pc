@@ -43,7 +43,7 @@ jobs:
           test -f squashfs-root/recomplauncher.json
           tar -tzf dist/*.tar.gz > /dev/null
 
-      - name: Smoke test: find the game folder, remember it, and run from the AppImage
+      - name: "Smoke test: find the game folder, remember it, and run from the AppImage"
         run: bash tests/linux_smoke.sh
 
       - uses: actions/upload-artifact@v4
