@@ -2482,8 +2482,16 @@ int main(int argc, char **argv) {
     host_crash_handlers(on_crash);
     arena_init();
     recomp_dispatch_init();
+#ifdef __APPLE__
+    /* SDL's macOS video backend (Cocoa) has to run on the main thread: a window made on another thread ends the
+     * process. The game thread is this thread on macOS. */
+    host_thread_adopt();
+    game_thread(NULL);
+    return 0;
+#else
     host_thread_start(game_thread, NULL, 16u << 20);
     for (;;) sleep(1000);
+#endif
 }
 
 #ifndef __SWITCH__  /* the launcher rows and the pickers are Windows-only */

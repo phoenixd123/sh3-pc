@@ -15,6 +15,7 @@ bad() { echo "FAILED: $1"; fail=1; }
 [ -x "$BIN" ] || { echo "$BIN is missing: run bash tools/build-macos.sh first"; exit 1; }
 
 W=$(mktemp -d) || exit 1
+W=$(cd "$W" && pwd -P) || exit 1  # macOS names it /var/folders/..., a link to /private/var: the launcher saves realpath()s
 trap 'rm -rf "$W"' EXIT
 mkdir -p "$W/data" "$W/home" "$W/empty" "$W/bin" "$W/pickgame"
 
@@ -24,7 +25,9 @@ stub_game() {
     printf 'stub' > "$1/sh3.exe"
 }
 
-# run <log> <seconds> <command...>: runs the command and ends it after <seconds>; always returns 0.
+# run <log> <seconds> <command...>: runs the command and ends it after <seconds>; always returns 0. last_status is
+# the status the command ended with (137 when the time ran out and the test stopped it).
+last_status=0
 run() {
     local log=$1 secs=$2
     shift 2
@@ -36,6 +39,7 @@ run() {
     done
     kill -9 "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
+    last_status=$?
     return 0
 }
 
@@ -123,17 +127,30 @@ has_ini "$W/home2/Library/Application Support/sh3-pc" "$W/pickgame" ||
     bad "default settings folder: the game folder is not saved there"
 
 # 7. sh3-pc.app moved somewhere else: its signature and bundled SDL2 hold, and a game folder beside it is found.
+app_bad=0
 if [ -x "$APP/Contents/MacOS/sh3-pc" ] && [ -f "$APP/Contents/Frameworks/libSDL2-2.0.0.dylib" ]; then
     mkdir -p "$W/apps"
     cp -R "$APP" "$W/apps/"
-    codesign --verify --strict "$W/apps/sh3-pc.app" 2>/dev/null || bad "app bundle: codesign --verify failed"
+    codesign --verify --strict "$W/apps/sh3-pc.app" 2>/dev/null || { bad "app bundle: codesign --verify failed"; app_bad=1; }
     stub_game "$W/apps/Silent Hill 3"
     mkdir -p "$W/data2"
     run "$W/s7.log" 6 env HOME="$W/home" SH3_HOME="$W/data2" SDL_AUDIODRIVER=dummy PATH="$W/empty" \
         "$W/apps/sh3-pc.app/Contents/MacOS/sh3-pc"
-    grep -q "launcher: found the game folder at $W/apps/Silent Hill 3" "$W/s7.log" ||
-        bad "app bundle: a game folder beside sh3-pc.app was not found ($(tail3 "$W/s7.log"))"
-    has_ini "$W/data2" "$W/apps/Silent Hill 3" || bad "app bundle: the folder beside the app is not saved"
+    if ! grep -q "launcher: found the game folder at $W/apps/Silent Hill 3" "$W/s7.log"; then
+        bad "app bundle: a game folder beside sh3-pc.app was not found (exit $last_status: $(tail3 "$W/s7.log"))"
+        app_bad=1
+    fi
+    if ! has_ini "$W/data2" "$W/apps/Silent Hill 3"; then
+        bad "app bundle: the folder beside the app is not saved"
+        app_bad=1
+    fi
+    if [ "$app_bad" != 0 ]; then
+        echo "note: the app run ended with status $last_status; its log:"
+        sed 's/^/    /' "$W/s7.log" 2>/dev/null | head -n 80
+        otool -L "$W/apps/sh3-pc.app/Contents/MacOS/sh3-pc" 2>&1 | sed 's/^/    /'
+        otool -l "$W/apps/sh3-pc.app/Contents/MacOS/sh3-pc" 2>&1 | grep -A2 LC_RPATH | sed 's/^/    /'
+        codesign -dv "$W/apps/sh3-pc.app" 2>&1 | sed 's/^/    /'
+    fi
 else
     echo "note: $APP is not built; skipping the app bundle checks"
 fi
@@ -158,7 +175,7 @@ SH
         bad "Play: the stand-in Wine did not get sh3.exe ($(tail3 "$W/s8.log"))"
 else
     echo "note: no window and OpenGL context in this run; the Play-through-Wine check is skipped"
-    tail -n 5 "$W/s1.log"
+    tail -n 12 "$W/s1.log"
 fi
 
 if [ "$fail" != 0 ]; then

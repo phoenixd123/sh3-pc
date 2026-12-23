@@ -28,7 +28,8 @@
 - **macOS platform layer**: the port's own folder comes from `_NSGetExecutablePath` (macOS has no
   `/proc/self/exe`), the function bridges register from a constructor list because Mach-O has no
   `__start_/__stop_` section symbols (Windows already did this), the arena falls back to `MAP_ANON` and no
-  `MAP_NORESERVE`, and `rt_open_url` opens links with `open`.
+  `MAP_NORESERVE`, `rt_open_url` opens links with `open`, and the game thread is the process's main thread
+  because SDL's Cocoa window code has to run there.
 - **macOS CI**: `.github/workflows/macos.yml` builds, packs and smoke-tests the app on a macOS runner with
   `tests/macos_smoke.sh`: the folder dialog (a stand-in `osascript` that prints a warning line and a trailing
   slash), the saved folder, the search in `~/Downloads`, a refused folder, a wrapper folder, the app bundle beside
