@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.18.2</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.18.3</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -501,7 +501,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.18.2-Linux-x64.AppImage and dist/sh3-pc-1.18.2-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.18.3-Linux-x64.AppImage and dist/sh3-pc-1.18.3-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -510,15 +510,18 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   into a plain folder and kept by the launcher: `AppRun` runs in place, copies nothing, and everything the port
   writes goes in `RECOMPLAUNCHER_DATA`.
 - **The first run finds the game folder**: a copy unpacked beside the AppImage, or in the folder the AppImage
-  (or `sh3`) was started from, up to three folders down, is used straight away. Otherwise the port opens the
+  (or `sh3`) was started from, up to four folders down, is used straight away. Otherwise the port opens the
   desktop's folder dialog (zenity, kdialog, yad, qarma or matedialog) when neither a folder argument nor a saved
   one is there. The port runs that dialog itself, so the AppImage, the `.tar.gz` and **Options > Game folder** all
   ask the same way. A picked folder that holds the game in a folder of its own (the wrapper an archive unpacked
-  into), or spells it `SH3.EXE` or `DATA`, is accepted: Linux file systems tell letter case apart. With none of
+  into), or spells it `SH3.EXE` or `DATA`, is accepted: Linux file systems tell letter case apart. A linked
+  folder is followed, the dialog runs on the system's own libraries (the AppImage's bundled ones are kept out of
+  its environment), a `file://` URI the dialog prints is decoded, and a folder that is refused says what it is
+  missing (`sh3.exe`, `data/`, or both). With none of
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.2-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.3-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing.
@@ -528,8 +531,8 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.18.2-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.18.2-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.18.3-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.18.3-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's

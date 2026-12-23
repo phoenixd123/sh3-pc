@@ -53,6 +53,9 @@ if bash tests/gfx_import_e2e.sh; then :; else bad "gfx_import_e2e"; fi
 say "modernized: the Options row starts the build in mods/sh3-modernized/"
 if bash tests/modernized_e2e.sh; then :; else bad "modernized_e2e"; fi
 
+say "folder: --game accepts the folder above the install, and a refusal names what is missing"
+if bash tests/folder_e2e.sh; then :; else bad "folder_e2e"; fi
+
 say "play: the menu's Play row end to end, against a stub sh3.exe"
 if bash tests/play_e2e.sh; then :; else bad "play_e2e"; fi
 

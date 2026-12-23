@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.18.3 - Linux: the picked folder is accepted, and the picker runs on the system's libraries
+
+- **Linux: the folder picker runs on the system's own libraries**: `AppRun` puts the bundled SDL2 and its helper
+  libraries first in `LD_LIBRARY_PATH`. The desktop's picker (zenity on GTK, kdialog on Qt) was started with that
+  same path, so on a rolling distribution (CachyOS, Arch) the system's GTK or Qt loaded the older Ubuntu 22.04
+  libraries bundled for the port (libxkbcommon, libwayland-cursor, the X11 extension libraries) instead of its
+  own. The picker now gets an environment without `LD_LIBRARY_PATH` and `LD_PRELOAD`.
+- **Linux: what the picker prints is read the way pickers print it**: every line of its output is read, so a
+  warning line before the path no longer hides the answer; a `file://` URI is turned into the folder it names
+  (%20 and other percent-escapes decoded); surrounding quotes and blanks are dropped; the first line that is an
+  existing folder wins. kdialog is called with `--title` before `--getexistingdirectory`.
+- **Folder checks: links are followed, four folders down, and the folder above the install works on Windows
+  too**: `find_game_below` now follows a linked folder (a game kept on another drive and linked into `~/Games` or
+  `~/Downloads` was skipped) and looks four folders down. The Windows build accepts the folder above the install
+  (the wrapper an archive was unpacked into) like the Linux build does, and looks up `sh3.exe` and `data/`
+  with the same case-insensitive match the Linux build uses.
+- **A refused folder says what is missing**: the message names the folder the picker returned and says whether
+  `sh3.exe`, `data/` or both were not found, and the log records the same. After a refusal the first-run dialog
+  on Linux opens in the folder that was picked.
+- **Linux smoke test**: `tests/linux_smoke.sh` now also checks a stand-in picker that prints a warning line and a
+  `file://` URI with `%20` (and fails if the picker inherits `LD_LIBRARY_PATH`), kdialog's arguments and warning
+  line, a linked game folder under the picked folder, and the refusal sentence for a folder with `sh3.exe` only.
+  With the AppImage built, it also runs a stand-in picker inside the AppImage, so the picker really does start
+  from AppRun's environment.
+- **Windows test**: `tests/folder_e2e.sh` (run by `tests/run.sh`) passes the folder above the install with
+  `--game` and checks that the install inside it is saved and the launcher opens; it then passes folders with
+  only `sh3.exe` or only `data/` and checks the refusal sentence, the log line and that nothing is saved.
+- Not tested: the real game, Wine/Proton, a real zenity or kdialog window, or the CachyOS machine from the report;
+  the tests use stand-in pickers and stub `sh3.exe` files.
+
 ## 1.18.2 - Linux: the game folder is found on more systems
 
 - **Linux: the launcher starts again**: `absolute_dir` gave `realpath` a 700-byte buffer, and `realpath`

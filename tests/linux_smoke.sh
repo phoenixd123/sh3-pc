@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Linux launcher's start, end to end on a virtual display (Xvfb), with stub game folders and no game files:
-# how it finds the game folder, what it remembers, and the same from inside the packed AppImage.
+# how it finds the game folder, what it remembers, the stand-in pickers (plain path, a warning line before it, a
+# file:// URI with %20, kdialog's arguments), a refused folder's sentence, and the same from inside the AppImage.
 #
 #   bash tests/linux_smoke.sh     (on Linux, after tools/build-linux.sh and tools/make-appimage.sh)
 #
@@ -95,9 +96,99 @@ if [ -n "$APPIMAGE" ] && [ -f "$APPIMAGE" ]; then
     grep -q "launcher: found the game folder at .*ai/Silent Hill 3" "$W/e.log" || bad "the AppImage did not find the game folder beside itself"
     grep -q "^game=.*ai/Silent Hill 3\$" "$W/ai/data/sh3-pc.ini" 2>/dev/null || bad "the AppImage did not save the game folder"
     opened "$W/e.log" "AppImage"
+
+    echo "== inside the AppImage the picker runs without the bundled libraries, and a file:// URI is decoded"
+    mkdir -p "$W/ai2" "$W/aibin" "$W/airun" "$W/aidata" "$W/aigame/Silent Hill 3/data" "$W/aigame/Silent Hill 3/savedata"
+    touch "$W/aigame/Silent Hill 3/savedata/port-credits"
+    printf 'stub' > "$W/aigame/Silent Hill 3/sh3.exe"
+    cp "$APPIMAGE" "$W/ai2/sh3-pc-pick.AppImage"
+    chmod +x "$W/ai2/sh3-pc-pick.AppImage"
+    for t in sh dirname readlink mkdir cmp cp chmod; do ln -sf "$W/sysbin/$t" "$W/aibin/$t"; done
+    cat > "$W/aibin/zenity" <<'SH'
+#!/bin/sh
+# Under the AppImage: the picker must not inherit AppRun's bundled libraries, and it answers with a file:// URI.
+if [ -n "${LD_LIBRARY_PATH:-}" ] || [ -n "${LD_PRELOAD:-}" ]; then
+    echo "the picker inherited LD_LIBRARY_PATH=$LD_LIBRARY_PATH LD_PRELOAD=$LD_PRELOAD" >&2
+    exit 3
+fi
+printf 'file://%s\n' "$URI_PICK"
+SH
+    chmod +x "$W/aibin/zenity"
+    ( cd "$W/airun" && run7 "$W/e2.log" HOME="$W/home" PATH="$W/aibin" SH3_HOME="$W/aidata" URI_PICK="$W/aigame/Silent%20Hill%203" APPIMAGE_EXTRACT_AND_RUN=1 "$W/ai2/sh3-pc-pick.AppImage" )
+    [ -x "$W/aidata/sh3" ] || bad "AppRun did not copy the port into SH3_HOME (picker run)"
+    grep -q "inherited LD_LIBRARY_PATH" "$W/e2.log" && bad "the picker inherited LD_LIBRARY_PATH from AppRun"
+    grep -q "launcher: picked .*aigame/Silent Hill 3 (with zenity)" "$W/e2.log" || bad "the AppImage's picker answer was not used (log: $(grep 'picked\\|no folder' "$W/e2.log" | tr '\\n' ' '))"
+    grep -q "^game=.*aigame/Silent Hill 3\\$" "$W/aidata/sh3-pc.ini" 2>/dev/null || bad "the AppImage did not save the folder the picker named"
+    opened "$W/e2.log" "AppImage picker"
 else
     echo "== the packed AppImage is not there: skipped (build it with tools/build-linux.sh --appimage)"
 fi
+
+echo "== a picker's warning line and a file:// URI with %20 are handled, and the picker keeps the system libraries"
+mkdir -p "$W/uri/Silent Hill 3/data" "$W/uri/Silent Hill 3/savedata" "$W/uri_bin"
+touch "$W/uri/Silent Hill 3/savedata/port-credits"
+printf 'stub' > "$W/uri/Silent Hill 3/sh3.exe"
+for t in sh dirname readlink mkdir cmp cp chmod; do
+    for d in /bin /usr/bin; do
+        if [ -x "$d/$t" ]; then ln -sf "$d/$t" "$W/uri_bin/$t"; break; fi
+    done
+done
+cat > "$W/uri_bin/zenity" <<'SH'
+#!/bin/sh
+# Like a real picker under the AppImage: it must not inherit the bundled libraries, and it can print a warning
+# line before its answer, or answer with a file:// URI.
+if [ -n "${LD_LIBRARY_PATH:-}" ] || [ -n "${LD_PRELOAD:-}" ]; then
+    echo "the picker inherited LD_LIBRARY_PATH=$LD_LIBRARY_PATH LD_PRELOAD=$LD_PRELOAD" >&2
+    exit 3
+fi
+echo "Gtk-WARNING: a warning line before the answer"
+printf 'file://%s\n' "$URI_PICK"
+SH
+chmod +x "$W/uri_bin/zenity"
+rm -f "$W/port/sh3-pc.ini"
+run7 "$W/f.log" HOME="$W/home" PATH="$W/uri_bin" LD_LIBRARY_PATH="$W/bundled/lib" URI_PICK="$W/uri/Silent%20Hill%203" "$W/port/sh3"
+grep -q "launcher: picked .*uri/Silent Hill 3 (with zenity)" "$W/f.log" || bad "the file:// URI from the picker was not decoded into the folder (log: $(grep 'picked\|no folder' "$W/f.log" | tr '\n' ' '))"
+grep -q "^game=.*uri/Silent Hill 3\$" "$W/port/sh3-pc.ini" 2>/dev/null || bad "the folder named by the file:// URI was not saved"
+grep -q "inherited LD_LIBRARY_PATH" "$W/f.log" && bad "the picker inherited LD_LIBRARY_PATH"
+opened "$W/f.log" "picker URI"
+
+echo "== kdialog's arguments, a warning line before the path, and the folder it names"
+mkdir -p "$W/kd_bin"
+cat > "$W/kd_bin/kdialog" <<'SH'
+#!/bin/sh
+# The way kdialog is called: --title <title> --getexistingdirectory <start folder>, the folder printed on stdout.
+if [ "$1" != "--title" ] || [ "$3" != "--getexistingdirectory" ] || [ -z "$4" ]; then
+    echo "kdialog: unexpected arguments: $*" >&2
+    exit 4
+fi
+echo "kf.kio.widgets: a warning line before the answer"
+printf '%s\n' "$KDIALOG_PICK"
+SH
+chmod +x "$W/kd_bin/kdialog"
+rm -f "$W/port/sh3-pc.ini"
+run7 "$W/g.log" HOME="$W/home" PATH="$W/kd_bin" KDIALOG_PICK="$W/pickgame" "$W/port/sh3"
+grep -q "launcher: picked .*pickgame (with kdialog)" "$W/g.log" || bad "kdialog was not asked the way kdialog expects, or its path line was not read (log: $(grep 'kdialog\|no folder' "$W/g.log" | tr '\n' ' '))"
+grep -q "^game=.*pickgame\$" "$W/port/sh3-pc.ini" 2>/dev/null || bad "kdialog's folder was not saved"
+opened "$W/g.log" "kdialog"
+
+echo "== a game folder that is a link inside the picked folder is found"
+mkdir -p "$W/linkreal/Silent Hill 3/data" "$W/linkreal/Silent Hill 3/savedata" "$W/links"
+touch "$W/linkreal/Silent Hill 3/savedata/port-credits"
+printf 'stub' > "$W/linkreal/Silent Hill 3/sh3.exe"
+ln -s "$W/linkreal/Silent Hill 3" "$W/links/Silent Hill 3"
+rm -f "$W/port/sh3-pc.ini"
+run7 "$W/h.log" HOME="$W/home" PATH="$W/empty" "$W/port/sh3" --game "$W/links"
+grep -q "launcher: the game folder is .*links/Silent Hill 3 (inside" "$W/h.log" || bad "a linked game folder under the picked folder was not found"
+grep -q "^game=.*linkreal/Silent Hill 3\$" "$W/port/sh3-pc.ini" 2>/dev/null || bad "the linked game folder was not saved"
+opened "$W/h.log" "linked folder"
+
+echo "== a folder that has sh3.exe but no data/ is refused, and the sentence says what is missing"
+mkdir -p "$W/broken"
+printf 'stub' > "$W/broken/sh3.exe"
+rm -f "$W/port/sh3-pc.ini"
+run7 "$W/i.log" HOME="$W/home" PATH="$W/empty" "$W/port/sh3" --game "$W/broken"
+grep -q "It has sh3.exe, but no data/ folder." "$W/i.log" || bad "the refusal did not say what the folder is missing"
+[ -f "$W/port/sh3-pc.ini" ] && bad "a folder that is not the game was saved in sh3-pc.ini"
 
 if [ "$fail" = 0 ]; then echo "linux smoke: all checks passed"; fi
 exit "$fail"

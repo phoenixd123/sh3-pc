@@ -642,10 +642,11 @@ static int is_folder(const char *p) {
     return p && *p && stat(p, &st) == 0 && S_ISDIR(st.st_mode);
 }
 
-#if !defined(_WIN32) && !defined(__SWITCH__)
-/* Linux file systems tell letter case apart, Windows and the Switch do not: a copy made on Windows can spell the
- * game SH3.EXE, and its folder DATA or Data. The exact name wins; otherwise the first entry whose letters match
- * without case. 1 and the real name in out when found. */
+#if !defined(__SWITCH__)
+/* Linux file systems tell letter case apart, and Wine's Z: drive keeps them that way: a copy made on Windows can
+ * spell the game SH3.EXE, and its folder DATA or Data. The exact name wins; otherwise the folder is listed (the
+ * CRT's listing on Windows, which Wine also answers without case) and the first entry whose letters match is used.
+ * 1 and the real name in out when found. */
 static int find_entry_ci(const char *dir, const char *name, char *out, size_t n) {
     char p[700];
     stat_t st;
@@ -670,7 +671,7 @@ static int find_entry_ci(const char *dir, const char *name, char *out, size_t n)
 
 /* The copy's own executable in dir, in the spelling the folder has: its path in out, 1 when it is a file. */
 static int game_exe_path(const char *dir, char *out, size_t n) {
-#if !defined(_WIN32) && !defined(__SWITCH__)
+#if !defined(__SWITCH__)
     char name[300];
     if (!find_entry_ci(dir, "sh3.exe", name, sizeof name)) return 0;
     snprintf(out, n, "%s/%s", dir, name);
@@ -688,24 +689,35 @@ static long exe_bytes(const char *dir) {
     return stat(p, &st) == 0 && !S_ISDIR(st.st_mode) ? (long)st.st_size : -1;
 }
 
-static int game_folder(const char *dir) {
-    char p[700], exe[700];
+/* What a folder holds: 1 when it has sh3.exe, 2 when it has a data/ folder, 3 for the game. The check and the
+ * sentence that says why a folder was refused both ask this, so the sentence cannot say something the check does
+ * not mean. */
+static int folder_parts(const char *dir) {
+    char name[300], exe[700], p[700];
     stat_t st;
+    int parts = 0;
     if (!is_folder(dir)) return 0;
-#if !defined(_WIN32) && !defined(__SWITCH__)
-    char name[300];
-    if (!find_entry_ci(dir, "data", name, sizeof name)) return 0;
-    snprintf(p, sizeof p, "%s/%s", dir, name);
+    if (game_exe_path(dir, exe, sizeof exe)) parts |= 1;
+#if !defined(__SWITCH__)
+    if (find_entry_ci(dir, "data", name, sizeof name)) {
+        snprintf(p, sizeof p, "%s/%s", dir, name);
+        if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) parts |= 2;
+    }
 #else
     snprintf(p, sizeof p, "%s/data", dir);
+    if (stat(p, &st) == 0 && S_ISDIR(st.st_mode)) parts |= 2;
 #endif
-    return stat(p, &st) == 0 && S_ISDIR(st.st_mode) && game_exe_path(dir, exe, sizeof exe);
+    return parts;
 }
+
+/* 1 when dir holds sh3.exe and a data/ folder: the game. */
+static int game_folder(const char *dir) { return folder_parts(dir) == 3; }
 
 #if !defined(_WIN32) && !defined(__SWITCH__)
 /* The game folder at dir or below it, up to depth folders down: the wrapper folder an archive was unpacked into,
- * or the folder above the install. Hidden folders, savedata, mods and symlinks are skipped. 1 and the folder in
- * out when one holds sh3.exe and data/. */
+ * or the folder above the install. Hidden folders, savedata and mods are skipped; a link to a folder is followed
+ * (stat, not lstat, and the depth stops a loop), because games are often linked in from another drive. 1 and the
+ * folder in out when one holds sh3.exe and data/. */
 static int find_game_below(const char *dir, int depth, char *out, size_t n) {
     if (game_folder(dir)) {
         snprintf(out, n, "%s", dir);
@@ -721,8 +733,8 @@ static int find_game_below(const char *dir, int depth, char *out, size_t n) {
         if (!strcasecmp(e->d_name, "savedata") || !strcasecmp(e->d_name, "mods")) continue;
         char sub[900];
         snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name);
-        struct stat st;
-        if (lstat(sub, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        stat_t st;
+        if (stat(sub, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
         found = find_game_below(sub, depth - 1, out, n);
     }
     closedir(d);
@@ -950,6 +962,10 @@ char rt_ps2_path[700];           /* and where it is (the .bin for a .cue) */
 /* The folder a path means, when it is the game: NULL, and `dir` holds the folder. Otherwise a sentence saying what
  * the path was instead - this is where the launcher's wording lives, for the command line, the picker and the
  * Options screen alike. The sentence sits in a buffer this function owns: it holds until the next call. */
+#ifdef _WIN32
+static int find_install(const char *root, int depth, char *out, size_t n);  /* defined with the .zip import below */
+#endif
+
 const char *rt_game_path(const char *given, char *dir, size_t n) {
     static char why[1200];
     char parent[700], image[700], boot[300];
@@ -966,13 +982,29 @@ const char *rt_game_path(const char *given, char *dir, size_t n) {
 #if !defined(_WIN32) && !defined(__SWITCH__)
         /* The folder picked can be the one the archive was unpacked into, with the install in a folder of its own:
          * the game folder inside it is the one meant. */
-        if (find_game_below(given, 3, dir, n)) {
+        if (find_game_below(given, 4, dir, n)) {
+            rt_log("launcher: the game folder is %s (inside %s)", dir, given);
+            return NULL;
+        }
+#elif defined(_WIN32)
+        /* The same on Windows and under Wine: the folder above the install. */
+        if (find_install(given, 0, dir, n)) {
             rt_log("launcher: the game folder is %s (inside %s)", dir, given);
             return NULL;
         }
 #endif
-        snprintf(why, sizeof why, "That folder is not a Silent Hill 3 install:\n\n%s\n\n"
-                                  "Pick the folder that holds sh3.exe and data/.", given);
+        /* Which half of the install is missing, so the refusal says what to look for - and which folder the
+         * dialog returned, if it was not the one the player had in mind. */
+        int parts = folder_parts(given);
+        const char *miss = parts == 1   ? "It has sh3.exe, but no data/ folder.\n\n"
+                           : parts == 2 ? "It has a data/ folder, but no sh3.exe.\n\n"
+                           : parts == 0 ? "It has neither sh3.exe nor a data/ folder.\n\n"
+                                        : "";
+        rt_log("launcher: not a game folder: %s (sh3.exe: %s, data/: %s)", given, parts & 1 ? "found" : "missing",
+               parts & 2 ? "found" : "missing");
+        snprintf(why, sizeof why, "That folder is not a Silent Hill 3 install:\n\n%s\n\n%s"
+                                  "Pick the folder that directly holds sh3.exe and data/, or the folder above it.",
+                 given, miss);
         return why;
     }
     if (!is_file(given)) {
@@ -1154,30 +1186,106 @@ static int run_wait(char *const argv[], const char *cwd) {
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
-/* A picker program (zenity, kdialog or yad): its first line of output is the chosen folder. Zero when the dialog
- * was cancelled or closed, and out is empty. */
+/* The picker runs on the system's own libraries: LD_LIBRARY_PATH (set by AppRun to the AppImage's usr/lib, for
+ * SDL2 and its helpers) and LD_PRELOAD are left out of its environment. A picker is the desktop's GTK or Qt
+ * program, built against that system's libraries, which on a rolling distribution are newer than the ones bundled
+ * here for the port; loading the bundled ones into it makes the dialog fail or misbehave. The environment is built
+ * before fork(), so the child only makes async-signal-safe calls. */
+extern char **environ;
+static char **picker_env(void) {
+    static char *env[512];
+    static int ready;
+    if (!ready) {
+        size_t i = 0;
+        for (char **e = environ; *e && i + 1 < sizeof env / sizeof *env; e++) {
+            if (!strncmp(*e, "LD_LIBRARY_PATH=", 16) || !strncmp(*e, "LD_PRELOAD=", 11)) continue;
+            env[i++] = *e;
+        }
+        env[i] = NULL;
+        ready = 1;
+    }
+    return env;
+}
+
+/* %XX escapes decoded from src into dst, n bytes at most with the terminator; 1 when all of src fit. dst can be
+ * inside src: a decoded byte never needs more room than the escape it comes from. */
+static int pct_decode(char *dst, size_t n, const char *src) {
+    char *o = dst;
+    while (*src && o < dst + n - 1) {
+        if (*src == '%' && isxdigit((unsigned char)src[1]) && isxdigit((unsigned char)src[2])) {
+            int hi = tolower((unsigned char)src[1]), lo = tolower((unsigned char)src[2]);
+            *o++ = (char)((hi <= '9' ? hi - '0' : hi - 'a' + 10) << 4 | (lo <= '9' ? lo - '0' : lo - 'a' + 10));
+            src += 3;
+        } else
+            *o++ = *src++;
+    }
+    *o = 0;
+    return !*src;
+}
+
+/* One line of a picker's output made into a path: surrounding blanks and quotes are dropped, and a file:// URI is
+ * turned into the local path it names, with %20 and the like decoded. A plain path is kept as it is first, so a
+ * folder whose own name holds a % is still found; only when that path is not there is the percent-encoding tried. */
+static void picker_line(char *s, size_t n) {
+    size_t l = strlen(s);
+    while (l && (s[l - 1] == '\n' || s[l - 1] == '\r' || s[l - 1] == ' ' || s[l - 1] == '\t')) s[--l] = 0;
+    char *p = s;
+    while (*p == ' ' || *p == '\t') p++;
+    if (p != s) memmove(s, p, strlen(p) + 1);
+    l = strlen(s);
+    if (l >= 2 && ((s[0] == '"' && s[l - 1] == '"') || (s[0] == '\'' && s[l - 1] == '\''))) {
+        memmove(s, s + 1, l - 1);
+        s[l - 2] = 0;
+    }
+    if (!strncasecmp(s, "file://", 7)) {
+        char *q = s + 7;
+        while (*q && *q != '/') q++;  /* file://host/path: the path starts at the first slash */
+        pct_decode(s, n, q);
+        return;
+    }
+    if (strchr(s, '%') && !is_folder(s)) {
+        char dec[760];
+        if (n <= sizeof dec && pct_decode(dec, sizeof dec, s) && is_folder(dec)) snprintf(s, n, "%s", dec);
+    }
+}
+
+/* A picker program (zenity, kdialog, yad, qarma or matedialog): it prints the chosen folder on stdout. Every line
+ * is read, so a warning printed before the path does not hide it: the first line that names an existing folder
+ * wins, and when none does, the first line it printed is passed on for the refusal message to name. Zero when the
+ * dialog was cancelled or closed, and out is empty. */
 static int run_chooser(char *const argv[], char *out, size_t n) {
     int fd[2];
     pid_t p;
     int got = 0;
     out[0] = 0;
     if (pipe(fd)) return 0;
+    char **env = picker_env();
     p = fork();
     if (p < 0) { close(fd[0]); close(fd[1]); return 0; }
     if (p == 0) {
         close(fd[0]);
         dup2(fd[1], 1);
         close(fd[1]);
-        execv(argv[0], argv);
+        execve(argv[0], argv, env);
         _exit(127);
     }
     close(fd[1]);
     FILE *f = fdopen(fd[0], "r");
     if (f) {
-        if (fgets(out, (int)n, f)) {
-            size_t l = strlen(out);
-            while (l && (out[l - 1] == '\n' || out[l - 1] == '\r' || out[l - 1] == ' ' || out[l - 1] == '\t')) out[--l] = 0;
-            got = l > 0;
+        char line[760], first[700] = "";
+        while (fgets(line, sizeof line, f)) {
+            picker_line(line, sizeof line);
+            if (!line[0]) continue;
+            if (!first[0]) snprintf(first, sizeof first, "%s", line);
+            if (is_folder(line)) {
+                snprintf(out, n, "%s", line);
+                got = 1;
+                break;
+            }
+        }
+        if (!got && first[0]) {
+            snprintf(out, n, "%s", first);
+            got = 1;
         }
         fclose(f);
     } else
@@ -1218,10 +1326,10 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
             argv[a++] = (char *)"--title=Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
             if (at && *at) argv[a++] = (char *)at;
         } else if (!strcmp(tool, "kdialog")) {
-            argv[a++] = (char *)"--getexistingdirectory";
-            argv[a++] = (char *)(at && *at ? at : ".");
             argv[a++] = (char *)"--title";
             argv[a++] = (char *)title;
+            argv[a++] = (char *)"--getexistingdirectory";
+            argv[a++] = (char *)(at && *at ? at : ".");
         } else {  /* zenity, qarma and matedialog */
             argv[a++] = (char *)"--file-selection";
             argv[a++] = (char *)"--directory";
@@ -1233,7 +1341,7 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
         }
         argv[a] = NULL;
         if (run_chooser(argv, out, n)) {
-            rt_log("launcher: picked %s", out);
+            rt_log("launcher: picked %s (with %s)", out, tool);
             return 1;
         }
         out[0] = 0;
@@ -1243,18 +1351,18 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
 }
 
 /* Where the game may be without a dialog. Beside the AppImage (AppRun passes its folder in SH3_APPIMAGE_DIR) and
- * where it was started from (SH3_LAUNCH_DIR), up to three folders down. wide adds the usual download and game
+ * where it was started from (SH3_LAUNCH_DIR), up to four folders down. wide adds the usual download and game
  * folders and the folder the 2003 installer makes under Wine, Steam's Proton (and Lutris's own Wine prefixes).
  * Only a folder that holds sh3.exe and data/ counts: 1 and the folder in out when found. */
 static int auto_game_dir(char *out, size_t n, int wide) {
     char p[900];
     const char *appdir = getenv("SH3_APPIMAGE_DIR"), *launch = getenv("SH3_LAUNCH_DIR"), *home = getenv("HOME");
-    if (appdir && *appdir && find_game_below(appdir, 3, out, n)) return 1;
-    if (launch && *launch && find_game_below(launch, 3, out, n)) return 1;
+    if (appdir && *appdir && find_game_below(appdir, 4, out, n)) return 1;
+    if (launch && *launch && find_game_below(launch, 4, out, n)) return 1;
     if (!wide || !home || !*home) return 0;
     static const char *const under_home[] = {"Downloads", "Desktop", "Documents", "Games"};
     for (size_t i = 0; i < sizeof under_home / sizeof *under_home; i++) {
-        if (snprintf(p, sizeof p, "%s/%s", home, under_home[i]) < (int)sizeof p && find_game_below(p, 3, out, n))
+        if (snprintf(p, sizeof p, "%s/%s", home, under_home[i]) < (int)sizeof p && find_game_below(p, 4, out, n))
             return 1;
     }
     static const char *const wine[] = {
@@ -2180,6 +2288,7 @@ int main(int argc, char **argv) {
                     if (!rt_pick_game_folder(start, picked, sizeof picked)) break;
                     if (!(why = rt_game_path(picked, dir, sizeof dir))) break;
                     rt_say(why);
+                    if (is_folder(picked)) snprintf(start, sizeof start, "%s", picked);  /* opens where this one was */
                     dir[0] = 0;
                 }
                 if (!dir[0] && !have_picker() && auto_game_dir(dir, sizeof dir, 1))
