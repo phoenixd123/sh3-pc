@@ -117,8 +117,8 @@ SH
     ( cd "$W/airun" && run7 "$W/e2.log" HOME="$W/home" PATH="$W/aibin" SH3_HOME="$W/aidata" URI_PICK="$W/aigame/Silent%20Hill%203" APPIMAGE_EXTRACT_AND_RUN=1 "$W/ai2/sh3-pc-pick.AppImage" )
     [ -x "$W/aidata/sh3" ] || bad "AppRun did not copy the port into SH3_HOME (picker run)"
     grep -q "inherited LD_LIBRARY_PATH" "$W/e2.log" && bad "the picker inherited LD_LIBRARY_PATH from AppRun"
-    grep -q "launcher: picked .*aigame/Silent Hill 3 (with zenity)" "$W/e2.log" || bad "the AppImage's picker answer was not used (log: $(grep 'picked\\|no folder' "$W/e2.log" | tr '\\n' ' '))"
-    grep -q "^game=.*aigame/Silent Hill 3\\$" "$W/aidata/sh3-pc.ini" 2>/dev/null || bad "the AppImage did not save the folder the picker named"
+    grep -q "launcher: picked .*aigame/Silent Hill 3 (with zenity)" "$W/e2.log" || bad "the AppImage's picker answer was not used (log: $(grep 'picked\|no folder' "$W/e2.log" | tr '\n' ' '))"
+    grep -q "^game=.*aigame/Silent Hill 3\$" "$W/aidata/sh3-pc.ini" 2>/dev/null || bad "the AppImage did not save the folder the picker named"
     opened "$W/e2.log" "AppImage picker"
 else
     echo "== the packed AppImage is not there: skipped (build it with tools/build-linux.sh --appimage)"
