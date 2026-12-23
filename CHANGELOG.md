@@ -4,7 +4,10 @@
 
 - **macOS launcher**: the launcher builds on a Mac with Homebrew's SDL2 (`tools/build-macos.sh`), and
   `tools/make-macos-app.sh` packs it into `sh3-pc.app` with SDL2's dylib in `Contents/Frameworks`, an `Info.plist`
-  and an ad-hoc signature, zipped as `sh3-pc-1.19.0-macOS-arm64.zip`. It is the launcher only, like the other
+  and an ad-hoc signature, zipped as `sh3-pc-1.19.0-macOS-arm64.zip`. Homebrew's SDL2 is the sdl2-compat shim,
+  which loads SDL3 when it starts, so SDL3's dylib goes in `Contents/Frameworks` beside it too (as
+  `libSDL3.dylib`); without it the app would stop at a "Failed loading SDL3 library." dialog. It is the launcher
+  only, like the other
   release files: the game's code is recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3
   (`glClipControl`, GLSL 4.30) while macOS offers 4.1 core, so a build from your own copy is not supported on
   macOS. **Play** starts the copy's own `sh3.exe` through Wine instead.

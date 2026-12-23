@@ -580,7 +580,9 @@ bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-
 ```
 
 `tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
-`install_name_tool`, signs the bundle ad-hoc and packs it with `ditto`.
+`install_name_tool`, signs the bundle ad-hoc and packs it with `ditto`. Homebrew's SDL2 is the sdl2-compat shim,
+which loads SDL3 at run time, so `libSDL3.dylib` is put in `Contents/Frameworks` beside SDL2 too (without it the
+app stops at a "Failed loading SDL3 library." dialog).
 [.github/workflows/macos.yml](.github/workflows/macos.yml) builds, packs and smoke-tests it on a macOS runner
 (`tests/macos_smoke.sh`: a stand-in `osascript` folder dialog, a saved folder, the search in `~/Downloads`, a
 refused folder, a wrapper folder, the app bundle beside a game folder, and **Play** through a stand-in Wine). It has

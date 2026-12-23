@@ -52,6 +52,28 @@ if ! otool -l "$APP/Contents/MacOS/sh3-pc" | grep -q "@executable_path/../Framew
     install_name_tool -add_rpath "@executable_path/../Frameworks" "$APP/Contents/MacOS/sh3-pc"
 fi
 
+# Homebrew's SDL2 is sdl2-compat, a shim: when it loads, it opens SDL3 at run time and first looks for
+# @loader_path/libSDL3.dylib, beside itself in Contents/Frameworks. Without it the app stops at launch on an SDL
+# "Failed loading SDL3 library." dialog. A classic SDL2 (not sdl2-compat) needs nothing extra.
+if strings -a "$APP/Contents/Frameworks/$LIB" | grep -q "Failed loading SDL3 library"; then
+    sdl3=""
+    for d in ${SDL3_PREFIX:+"$SDL3_PREFIX"} "$(brew --prefix sdl3 2>/dev/null || true)" /opt/homebrew/opt/sdl3 /usr/local/opt/sdl3; do
+        [ -n "$d" ] || continue
+        if [ -f "$d/lib/libSDL3.dylib" ]; then sdl3="$d/lib/libSDL3.dylib"; break; fi
+        for f in "$d"/lib/libSDL3.*.dylib; do
+            if [ -f "$f" ]; then sdl3="$f"; break; fi
+        done
+        [ -n "$sdl3" ] && break
+    done
+    if [ -z "$sdl3" ]; then
+        echo "SDL3 was not found: this SDL2 is sdl2-compat and loads SDL3 at run time (brew install sdl3, or set SDL3_PREFIX to SDL3's prefix)"
+        exit 1
+    fi
+    cp "$sdl3" "$APP/Contents/Frameworks/libSDL3.dylib"
+    chmod u+w "$APP/Contents/Frameworks/libSDL3.dylib"
+    echo "bundled SDL3 from $sdl3 as libSDL3.dylib"
+fi
+
 cat > "$APP/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -76,6 +98,7 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null
 if [ -f recomplauncher.json ]; then cp recomplauncher.json "$APP/Contents/Resources/recomplauncher.json"; fi
 
 codesign --force --sign - "$APP/Contents/Frameworks/$LIB"
+if [ -f "$APP/Contents/Frameworks/libSDL3.dylib" ]; then codesign --force --sign - "$APP/Contents/Frameworks/libSDL3.dylib"; fi
 codesign --force --sign - "$APP"
 codesign --verify --strict "$APP"
 
