@@ -269,6 +269,9 @@ static Opt opts[] = {
     {"Stop key", "stop_key", {"ctrl+alt+end", "ctrl+alt+home", "ctrl+alt+f12", "ctrl+alt+pause", "off"},
      {"Ctrl+Alt+End", "Ctrl+Alt+Home", "Ctrl+Alt+F12", "Ctrl+Alt+Pause", "Off"}},
     {"Skip intro", "skip_intro", {"1", "0"}, {"On", "Off"}},
+    /* Which program starts the copy's own sh3.exe: "auto" is Wine when it is installed (Proton otherwise),
+     * "proton" tries Steam's Proton and CachyOS's proton-cachyos-slr first (SH3_RUNNER=proton does the same). */
+    {"Runner", "runner", {"auto", "proton"}, {"Wine first", "Proton first"}},
 #endif
 #ifdef _WIN32
     /* The camera the retail sh3.exe gets, which camera= above cannot reach: ZealotTormunds' camera mod, the

@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.19.4 - CachyOS: native CPU build, Proton-CachyOS found, Wine run defaults
+
+CachyOS players run the launcher-only release on CachyOS, and Play starts the copy's own `sh3.exe` through Wine
+(GitHub issue #6). After 1.19.3 the game runs; the report then said walking has "a small slowdown, but then it'll
+speed up". This release builds the port for the CPU on CachyOS and gives the Wine and Proton run its performance
+settings.
+
+- **Native CPU build on CachyOS (`SH3_NATIVE` in CMake; on by default when `tools/build-linux.sh` runs on
+  CachyOS).** `tools/build-linux.sh` reads `/etc/os-release` and builds the port with
+  `-O3 -march=native -mtune=native`: the recompiled game code runs on the CPU, and this lets the compiler use this
+  PC's own instruction set (AVX2 and newer). `--native` asks for the same build on another distribution; `NATIVE=0`
+  or `--portable` makes the portable build as before. The binary runs on the PC it was built on. **The speed was not
+  measured here**: there is no Linux machine and no copy of the game in front of this project.
+- **Options > Runner (Linux, `runner=auto` in `sh3.ini`): Wine first, or Proton first.** `proton` tries Proton
+  before Wine, the same as `SH3_RUNNER=proton` did, with the other as the fallback. This is the way to play under
+  CachyOS's Proton-CachyOS when Wine is installed: `sudo pacman -S proton-cachyos-slr`, then Runner > Proton first.
+  Proton brings DXVK (Direct3D 8 through Vulkan) and NTSync.
+- **The launcher finds system-wide Proton and CachyOS's Wine.** `find_proton` also looks in
+  `/usr/share/steam/compatibilitytools.d/*/proton` (where CachyOS's `proton-cachyos-slr` and
+  `proton-cachyos-native` packages install) and `/usr/local/share/steam/compatibilitytools.d/*/proton`; among
+  system packages it prefers `-slr`. The Wine lookup also accepts `/opt/wine-cachyos/bin/wine` (CachyOS's
+  `wine-cachyos-opt` package, which is not on `PATH`).
+- **Performance defaults for the Wine run (Linux).** Before the copy's own `sh3.exe` starts under Wine, the
+  launcher sets `WINEDEBUG=-all` (Wine's debug channels off: less checking and logging, which Wine's own
+  performance notes suggest) and the threaded GL variables `mesa_glthread=true` (Mesa) and
+  `__GL_THREADED_OPTIMIZATIONS=1` (NVIDIA's driver) - only where the player has not set the variable already.
+  Proton runs keep their own `WINEDEBUG`; the threaded GL variables do nothing under DXVK. The log line is
+  `launcher: Linux performance defaults for this run: ...`. **These have not been measured with the real game or a
+  real Wine here.**
+- **Tests and docs**: `tests/linux_smoke.sh` checks that `runner = proton` in `sh3.ini` starts the stand-in Proton
+  first (as `SH3_RUNNER=proton` does) and that the Wine run receives `WINEDEBUG=-all`, `mesa_glthread=true` and
+  `__GL_THREADED_OPTIMIZATIONS=1` while the Proton run keeps `WINEDEBUG` unset. README, `dist/README.txt` and the
+  Settings table describe the Runner row, the Wine defaults and the CachyOS build. Release files are now
+  `sh3-pc-1.19.4-*`.
+
 ## 1.19.3 - Linux Play: a stop key you choose, and a way past the warning screen
 
 GitHub issue #6 (Linux/CachyOS): the 2003 game under Wine stops at "Some parts of this game may be considered

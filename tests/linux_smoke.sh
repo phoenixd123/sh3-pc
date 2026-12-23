@@ -5,7 +5,9 @@
 # Play through a stand-in Wine: --stop ends the game, the game's savedata/disp.ini settings survive the stop, the
 # stop key (Ctrl+Alt+End, or the Ctrl+Alt+Home sh3.ini names, sent the way a keyboard sends it through the X test
 # extension) ends the game too, and Options > Skip intro empties the opening movie data/movie/op.000 for the run
-# and puts the original back afterwards.
+# and puts the original back afterwards. The Wine run is given the performance defaults (WINEDEBUG=-all and the
+# threaded GL variables), and runner = proton in sh3.ini starts the stand-in Proton first, as SH3_RUNNER=proton
+# does.
 #
 #   bash tests/linux_smoke.sh     (on Linux, after tools/build-linux.sh and tools/make-appimage.sh)
 #
@@ -216,6 +218,7 @@ if [ "${1:-}" = "reg" ]; then exit 0; fi
 echo "wine-stub: $*" >> "$WINE_STUB_LOG"
 exe=$1
 dir=$(dirname "$exe")
+echo "${WINEDEBUG:-unset}|${mesa_glthread:-unset}|${__GL_THREADED_OPTIMIZATIONS:-unset}" > "$dir/stub-saw-env.txt"
 wc -c < "$dir/savedata/disp.ini" 2>/dev/null | tr -d ' ' > "$dir/stub-saw-disp.txt"
 [ -f "$dir/data/movie/op.000" ] && wc -c < "$dir/data/movie/op.000" | tr -d ' ' > "$dir/stub-saw-movie.txt"
 : > "$dir/savedata/disp.ini"
@@ -230,7 +233,8 @@ chmod +x "$W/wbin/wine"
 # with the settings put back and the game gone. PLAY_RUNNER=proton starts the run with SH3_RUNNER=proton.
 play_stop() {
     local log=$1 name=$2 runner_line=$3 how=${4:-stop} lp i=0 code=0 out spid lpid
-    rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/game/stub-saw-movie.txt" "$W/play/port/game.pid"
+    rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/game/stub-saw-movie.txt" \
+        "$W/play/game/stub-saw-env.txt" "$W/play/port/game.pid"
     xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
         PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
         SH3_RUNNER="${PLAY_RUNNER:-}" SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" \
@@ -286,6 +290,10 @@ grep -q "launcher: stop key Ctrl+Alt+End ends the game if it stops answering" "$
     bad "Play: the launcher did not grab the default stop key Ctrl+Alt+End on the X display"
 grep -q "launcher: the copy's own sh3.exe ran .* s and ended (exit status " "$W/p1.log" ||
     bad "Play: the launcher did not log how long the game ran and how it ended"
+[ "$(cat "$W/play/game/stub-saw-env.txt" 2>/dev/null)" = "-all|true|1" ] ||
+    bad "Play: the Wine run did not get the performance defaults (saw $(cat "$W/play/game/stub-saw-env.txt" 2>/dev/null))"
+grep -q "launcher: Linux performance defaults for this run: WINEDEBUG=-all mesa_glthread=true __GL_THREADED_OPTIMIZATIONS=1" "$W/p1.log" ||
+    bad "Play: the launcher did not log the performance defaults it set"
 
 # A launcher that died or a power cut leaves disp.ini empty: before Play the settings are put back, so the game
 # starts with them and never says "A crash occurred the last time the game was played." This run also has
@@ -311,6 +319,17 @@ grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
     bad "Play from an empty disp.ini: the settings were not put back before the game started (saw $(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null))"
 [ "$(grep -c "restored the last display settings" "$W/p2.log")" -ge 2 ] ||
     bad "Play from an empty disp.ini: disp.ini was not restored before and after the run"
+
+echo "== Options > Runner: runner = proton in sh3.ini starts the stand-in Proton first, as SH3_RUNNER=proton does"
+printf 'runner = proton\n' > "$W/play/game/sh3.ini"
+: > "$W/play/game/savedata/disp.ini"
+PLAY_RUNNER= play_stop "$W/p2b.log" "Play with runner=proton in sh3.ini" \
+    "launcher: starting the copy's own .*sh3.exe with Proton ($W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton)" signal
+grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
+    bad "runner=proton: the stand-in Proton was not started with the compat data path ($(tail -n 2 "$W/play/wine.log" | tr '\n' ' '))"
+[ "$(cat "$W/play/game/stub-saw-env.txt" 2>/dev/null)" = "unset|true|1" ] ||
+    bad "runner=proton: the Proton run did not keep WINEDEBUG unset, or lost the threaded GL defaults (saw $(cat "$W/play/game/stub-saw-env.txt" 2>/dev/null))"
+rm -f "$W/play/game/sh3.ini"
 
 echo "== Skip intro: the opening movie data/movie/op.000 is emptied for Play and the original is put back after"
 mkdir -p "$W/play/game/data/movie"

@@ -9,12 +9,16 @@ endif()
 set(PORT_AUTHOR "phoenixd123" CACHE STRING "Name shown in the launcher's credits")
 set(PORT_NAME "SH3-PC" CACHE STRING "Title shown in the launcher")
 # The version the updater compares GitHub's newest release with.
-set(PORT_VERSION "1.19.3" CACHE STRING "Version the launcher reports and updates from")
+set(PORT_VERSION "1.19.4" CACHE STRING "Version the launcher reports and updates from")
 
 # Building the launcher without the recompiled game code: the release's launcher-only build, and the only build
 # macOS can run (the game's renderer would need OpenGL 4.3; macOS offers 4.1). tools/regen.sh fills
 # src/recomp/gen; this option ignores it.
 option(LAUNCHER_ONLY "Build the launcher only, without the recompiled game code" OFF)
+# Built and run on the same PC (tools/build-linux.sh --native, the default on CachyOS): the lifted game code runs
+# on the CPU, so it is compiled for this machine (-O3 and the CPU's own instruction set). A build moved to
+# another PC can stop with an illegal instruction: NATIVE=0 makes a portable build.
+option(SH3_NATIVE "Build for this machine's CPU (-O3 -march=native -mtune=native)" OFF)
 file(GLOB GEN CONFIGURE_DEPENDS src/recomp/gen/*.c)
 if(LAUNCHER_ONLY)
   set(GEN "")
@@ -51,6 +55,11 @@ target_include_directories(sh3 PRIVATE third_party/miniz)
 target_include_directories(sh3 PRIVATE src/recomp/gen)
 # Lifted code relies on wrapping arithmetic and type punning through guest memory.
 target_compile_options(sh3 PRIVATE -fwrapv -fno-strict-aliasing)
+if(SH3_NATIVE AND NOT WIN32 AND NOT APPLE AND NOT NINTENDO_SWITCH)
+  # After the build type's -O2: the last -O on the command line wins. -fno-plt: SDL and libc calls without
+  # the PLT. The generated code is compiled with these too: it is where the game's time goes.
+  target_compile_options(sh3 PRIVATE -O3 -march=native -mtune=native -fno-plt)
+endif()
 set_source_files_properties(${GEN} PROPERTIES COMPILE_OPTIONS "-w")
 # The launcher's images are built into the binary (src/d3d8/launcher.c).
 file(SHA1 ${CMAKE_SOURCE_DIR}/assets/splash.bmp SPLASH_SHA1)

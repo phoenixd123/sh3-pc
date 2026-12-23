@@ -1257,6 +1257,11 @@ int rt_ps2_offer(const char *disc) {
 static int in_path(const char *name, char *out, size_t n) {
     const char *path = getenv("PATH");
     char cand[1024];
+    if (strchr(name, '/')) {  /* a full path, as the shell takes it */
+        if (access(name, X_OK) != 0) return 0;
+        snprintf(out, n, "%s", name);
+        return 1;
+    }
     if (!path) return 0;
     while (*path) {
         const char *end = strchr(path, ':');
@@ -1876,7 +1881,9 @@ static int auto_game_dir(char *out, size_t n, int wide) {
 }
 
 #ifndef __APPLE__
-/* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. */
+/* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. Packages
+ * put Proton in the system's compatibilitytools.d too: CachyOS's proton-cachyos-slr and proton-cachyos-native
+ * install into /usr/share/steam/compatibilitytools.d. */
 static int find_proton(char *out, size_t n) {
     static const char *const pats[] = {
         "/.steam/steam/steamapps/common/Proton*/proton",
@@ -1886,16 +1893,29 @@ static int find_proton(char *out, size_t n) {
         "/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Proton*/proton",
         "/.var/app/com.valvesoftware.Steam/.local/share/Steam/compatibilitytools.d/*/proton",
     };
+    static const char *const system[] = {
+        "/usr/share/steam/compatibilitytools.d/*/proton",
+        "/usr/local/share/steam/compatibilitytools.d/*/proton",
+        "/usr/share/steam/steamapps/common/Proton*/proton",
+    };
     const char *home = getenv("HOME");
-    if (!home || !*home) return 0;
-    for (size_t i = 0; i < sizeof pats / sizeof *pats; i++) {
+    for (size_t i = 0; i < sizeof pats / sizeof *pats + sizeof system / sizeof *system; i++) {
         char pat[1024];
         glob_t g;
-        snprintf(pat, sizeof pat, "%s%s", home, pats[i]);
+        if (i < sizeof pats / sizeof *pats) {
+            if (!home || !*home) continue;
+            snprintf(pat, sizeof pat, "%s%s", home, pats[i]);
+        } else
+            snprintf(pat, sizeof pat, "%s", system[i - sizeof pats / sizeof *pats]);
         if (glob(pat, 0, NULL, &g) == 0 && g.gl_pathc) {
             size_t pick = 0;
-            for (size_t k = 0; k < g.gl_pathc; k++)
-                if (strstr(g.gl_pathv[k], "Experimental")) pick = k;  /* the usual default when several are there */
+            int best = -1;
+            for (size_t k = 0; k < g.gl_pathc; k++) {
+                /* Proton Experimental is the usual default when several are there; among system packages, the
+                 * -slr one CachyOS recommends. */
+                int score = strstr(g.gl_pathv[k], "Experimental") ? 2 : strstr(g.gl_pathv[k], "slr") ? 1 : 0;
+                if (score > best) best = score, pick = k;
+            }
             snprintf(out, n, "%s", g.gl_pathv[pick]);
             globfree(&g);
             return 1;
@@ -2510,6 +2530,37 @@ static void movie_skip(int before) {
     } else
         remove(keep);  /* the file is not the empty one this run made: the kept copy is not needed */
 }
+
+/* runner= in sh3.ini (Options > Runner) and SH3_RUNNER=proton in the environment ask for the same thing: Steam's
+ * Proton first, with Wine as the fallback. */
+static int proton_first_wanted(void) {
+    const char *env = getenv("SH3_RUNNER");
+    char v[16];
+    if (env && !strcasecmp(env, "proton")) return 1;
+    return rt_ini_get("runner", v, sizeof v) && !strcasecmp(v, "proton");
+}
+
+/* Performance defaults for the Wine run of the copy's own sh3.exe, set only where the player has not set the
+ * variable themselves: WINEDEBUG=-all turns Wine's debug channels off (less checking and logging, which Wine's
+ * performance notes suggest), and mesa_glthread=true (Mesa) and __GL_THREADED_OPTIMIZATIONS=1 (NVIDIA's
+ * driver) move the GL calls to a driver thread. Proton runs keep their own WINEDEBUG, and Proton's DXVK
+ * ignores both GL variables. */
+static void game_perf_env(int proton) {
+    char set[160] = "";
+    if (!proton && !getenv("WINEDEBUG")) {
+        setenv("WINEDEBUG", "-all", 0);
+        strncat(set, " WINEDEBUG=-all", sizeof set - strlen(set) - 1);
+    }
+    if (!getenv("mesa_glthread")) {
+        setenv("mesa_glthread", "true", 0);
+        strncat(set, " mesa_glthread=true", sizeof set - strlen(set) - 1);
+    }
+    if (!getenv("__GL_THREADED_OPTIMIZATIONS")) {
+        setenv("__GL_THREADED_OPTIMIZATIONS", "1", 0);
+        strncat(set, " __GL_THREADED_OPTIMIZATIONS=1", sizeof set - strlen(set) - 1);
+    }
+    if (set[0]) rt_log("launcher: Linux performance defaults for this run:%s", set);
+}
 #endif /* __linux__ */
 
 /* Starts the copy's own sh3.exe with runner from here and waits for it, with the game's display settings kept
@@ -2530,6 +2581,7 @@ static int play_through(const char *runner, char **argv, const char *exe, int pr
     disp_keep();
 #ifdef __linux__
     movie_skip(1);
+    game_perf_env(proton);
 #endif
     double t0 = now_mono();
     int code = run_wait(argv, rt_game_dir, 1);
@@ -2692,15 +2744,16 @@ int rt_run_original(void) {
         rt_say(text);
         return 0;
     }
-    /* SH3_RUNNER=proton starts Steam's Proton even when Wine is on PATH: the 2003 game under Wine is known to
-     * crash or hang at its intro movie, and another runner is the first thing to try. Anything else keeps Wine
-     * first, with Proton as the fallback. */
-    const char *want = getenv("SH3_RUNNER");
-    int proton_first = want && !strcasecmp(want, "proton");
+    /* Options > Runner's runner=proton in sh3.ini, or SH3_RUNNER=proton in the environment, starts Proton even
+     * when Wine is on PATH: the 2003 game under Wine is known to crash or hang at its intro movie, and another
+     * runner is the first thing to try. Anything else keeps Wine first, with Proton as the fallback. */
+    int proton_first = proton_first_wanted();
     for (int pass = 0; pass < 2; pass++) {
         if (pass == proton_first) {  /* Wine on pass 0 normally, Proton when SH3_RUNNER=proton */
+            /* The last one is CachyOS's wine-cachyos-opt package, which installs Wine away from PATH. */
             if (in_path("wine", runner, sizeof runner) || in_path("wine64", runner, sizeof runner) ||
-                in_path("wine-stable", runner, sizeof runner)) {
+                in_path("wine-stable", runner, sizeof runner) ||
+                in_path("/opt/wine-cachyos/bin/wine", runner, sizeof runner)) {
                 write_wine_registry(runner, 0, rt_game_dir);
                 char *argv[] = {runner, exe, NULL};
                 return play_through(runner, argv, exe, 0);
