@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.19.1 - Linux Play: stop a hung game, keep your display settings
+
+- **A hung game on Linux and macOS can be stopped, and the launcher stops with it.** The 2003 `sh3.exe` that
+  **Play** starts in the launcher-only build now runs in a process group of its own; the launcher logs
+  `launcher: game process id <n>` and keeps the group in `game.pid` in its settings folder while the game runs.
+  The new `--stop` option (`./sh3-pc-1.19.1-Linux-x64.AppImage --stop`, or `sh3 --stop` for a build) reads that
+  file, sends the group SIGTERM and then SIGKILL, and says what happened; `wineserver -k` still works too. SIGINT,
+  SIGTERM and SIGHUP (Ctrl+C in the terminal the launcher was started from, a closed terminal, `kill <launcher>`)
+  are passed on to the game's group the same way. Before this the launcher was hidden and waiting with no signal
+  handling, so a frozen Wine game could outlive it and leave no way out on screen.
+- **A forced stop no longer resets the 2003 game to safe graphics.** The 2003 `sh3.exe` empties `savedata/disp.ini`
+  when it starts and writes it again only on a clean exit; found empty at start, it says "A crash occurred the last
+  time the game was played. Using safe graphics options." and resets its display settings. That is what a crash, a
+  forced stop or a power cut left behind. The launcher keeps the last non-empty `disp.ini` in its settings folder
+  (`disp-<id>.ini.keep`, one per game folder) and puts it back when the game left it empty - before Play (after a
+  launcher that died) and after Play (after a crash or a stop) - on Windows, Linux and macOS. The log says
+  `launcher: savedata/disp.ini was empty (the game did not exit cleanly): restored the last display settings`.
+- **The Play path is tested on Linux and Windows.** `tests/linux_smoke.sh` plays through a stand-in Wine whose
+  game empties `disp.ini` and hangs like the 2003 one at its warning screen: `--stop` must end it, the launcher
+  must exit 0, and the settings must be back, also when the run starts from an empty `disp.ini`.
+  `tests/play_e2e.sh` checks the same keep-and-restore around the kill on Windows, with `tests/stub_game.c`
+  emptying `savedata/disp.ini` at start like the game.
+- **README on Linux Play**: a hung Play is stopped with `--stop` (or `wineserver -k`); the warning screen and the
+  safe-graphics message come from the 2003 `sh3.exe`; Options > Resolution and Options > Window change the port's
+  own build, not that executable; and the 2003 game under Wine and Proton is known to crash, hang or show colour
+  bars at its intro movie (ValveSoftware/Proton#6810), so play on Linux that does not depend on Wine comes from
+  the port built from your own copy (`tools/regen.sh`, `tools/build-linux.sh`). Release files are now
+  `sh3-pc-1.19.1-*`.
+- **`SH3_RUNNER=proton` tries Steam's Proton when Wine is installed.** Wine stays the default on Linux; with
+  `SH3_RUNNER=proton` the launcher looks for Steam's Proton first (Proton Experimental when several are there) and
+  falls back to Wine when there is none. `tests/linux_smoke.sh` runs its second Play through a stand-in Proton
+  too, checking the compat data path it sets. A deleted `savedata/disp.ini` still resets the game's settings: the
+  kept copy is dropped then, and only an empty file is restored.
+
 ## 1.19.0 - macOS: the launcher runs on Apple Silicon
 
 - **macOS launcher**: the launcher builds on a Mac with Homebrew's SDL2 (`tools/build-macos.sh`), and

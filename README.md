@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.19.0</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.19.1</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -114,9 +114,13 @@ recompiled from that copy, as `docs/BUILD-WINDOWS.md` does, and the 2003 game is
 launcher-only build, **Play** then offers to start that copy's own `sh3.exe` (the download's NoCD executable),
 which is how the imported download runs without a recompiled build; a full build runs the port instead. That
 copy is the 2003 executable, so its own Options screen can still hang on the display-mode list, and nothing the
-launcher does can change that from outside the process: it stays running for as long as the game runs, and
-**Ctrl+Alt+End** ends it, which is the way out of a hung fullscreen window. A build compiled from that copy has
-this port's Options fix instead.
+launcher does can change that from outside the process: it stays running for as long as the game runs; on
+Windows **Ctrl+Alt+End** ends it, which is the way out of a hung fullscreen window, and on Linux and macOS
+`--stop` on the launcher does ([Linux and AppImage](#linux-and-appimage)). After any start that did not end
+cleanly the 2003 game finds its `savedata/disp.ini` empty at the next start and resets to safe graphics ("A crash
+occurred the last time the game was played. Using safe graphics options."), so the launcher keeps the last
+non-empty `disp.ini` in its settings folder and puts it back before and after Play. A build compiled from that
+copy has this port's Options fix instead.
 
 ## Features
 
@@ -508,7 +512,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.19.0-Linux-x64.AppImage and dist/sh3-pc-1.19.0-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.19.1-Linux-x64.AppImage and dist/sh3-pc-1.19.1-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -528,29 +532,52 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.0-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.1-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
-  screen and starts nothing.
+  screen and starts nothing. The log line `launcher: starting the copy's own ... with ...` names the program it
+  used.
+- **A hung Play can be stopped, and a stop keeps the game's settings**: the game runs in a process group of its
+  own; the launcher logs `launcher: game process id <n>` and keeps that group in `game.pid` in its settings
+  folder while the game runs. From another terminal (the Super key opens the desktop's launcher) run
+  `./sh3-pc-1.19.1-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe` in the system monitor; closing
+  the terminal the launcher was started from, or `kill <launcher>`, ends the game too. The 2003 `sh3.exe` empties
+  `savedata/disp.ini` when it starts and writes it again only on a clean exit, and shows "A crash occurred the
+  last time the game was played. Using safe graphics options." when it finds it empty after a crash, a forced stop
+  or a power cut. The launcher keeps the last non-empty `disp.ini` in its settings folder (`disp-<id>.ini.keep`)
+  and puts it back before and after Play, so a stopped game no longer resets what was chosen in the game's own
+  Options screen.
+- **What Play does not do on Linux**: the warning screen ("Some parts of this game may be considered violent or
+  cruel") and the safe-graphics message are the 2003 `sh3.exe`'s own screens. **Options > Resolution** and
+  **Options > Window** change the port's own build, not that executable, whose settings live in its own Options
+  screen. The 2003 game under Wine and Proton is known to crash, hang or show colour bars at its intro movie
+  ([ValveSoftware/Proton#6810](https://github.com/ValveSoftware/Proton/issues/6810)), and the launcher cannot
+  change what Wine's video playback does. To try Steam's Proton while Wine is installed, start the launcher with
+  `SH3_RUNNER=proton` (`SH3_RUNNER=proton ./sh3-pc-1.19.1-Linux-x64.AppImage`): Proton is then tried first
+  (Proton Experimental when several are there), with Wine as the fallback when there is none, and the log says
+  `with Proton (...)`. For play on Linux that does not depend on Wine, build the port from your own copy
+  (`bash tools/regen.sh`, `tools/build-linux.sh`).
 - SDL2 from the build machine, with the helper libraries SDL2 links that a desktop can lack (libdecor, the X11
   extension libraries, libwayland-egl/cursor, libxkbcommon), is bundled into the AppImage;
   `LINUXDEPLOY=/path/to/linuxdeploy` lets linuxdeploy bundle the rest. `appimagetool` makes the file, and
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.19.0-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.19.0-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.19.1-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.19.1-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
 own `sh3.exe` through Wine or Proton, or says there is none. CI builds it, unpacks it and runs a smoke test on a
-virtual display (`tests/linux_smoke.sh`: finding the game folder, remembering it, and the same from inside the
-AppImage) with a stub `sh3.exe`; it has not been played, because there is no Linux machine in front of this
-project and no game copy. Say how it went on the Discord.
+virtual display (`tests/linux_smoke.sh`: finding the game folder, remembering it, the same from inside the
+AppImage, and Play through a stand-in Wine - `--stop` ending a stand-in game that hangs on the warning screen, and
+`savedata/disp.ini` restored after the stop) with a stub `sh3.exe`; it has not been played with the real game or a
+real Wine, because there is no Linux machine in front of this project and no game copy. Say how it went on the
+Discord.
 
 ## macOS
 
-The release page has `sh3-pc-1.19.0-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
+The release page has `sh3-pc-1.19.1-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
 Windows and Linux get - Resolution, Window, Game threads, Widescreen, Filter and Camera, **Game folder**, Mods and
 Credits, with the game's own menu sounds. It is the launcher only, like the other release files: the game's code is
 recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3 (`glClipControl`, GLSL 4.30) where macOS
@@ -559,7 +586,7 @@ through Wine instead.
 
 1. Install Wine for macOS (`brew install --cask wine-stable`, or Wine Devel / Wine Staging); a `wine`, `wine64` or
    `wine-stable` on `PATH` is used too.
-2. Unzip `sh3-pc-1.19.0-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
+2. Unzip `sh3-pc-1.19.1-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
    notarized: the first time, right-click the app and choose **Open**, or clear the quarantine flag with
    `xattr -dr com.apple.quarantine sh3-pc.app`.
 3. Start it: a game folder beside `sh3-pc.app` is found without asking; otherwise the first run asks for the game
@@ -570,13 +597,15 @@ through Wine instead.
    `~/Documents`, `~/Games` and Wine's folder are searched once. **Options > Game folder** asks again; a refused
    folder says whether `sh3.exe`, `data/` or both are missing.
 4. **Play** writes the game's install entries into Wine (`reg add`) and starts `sh3.exe` from the game folder. With
-   no Wine installed the launcher says so on screen and starts nothing.
+   no Wine installed the launcher says so on screen and starts nothing. The launcher logs the game's process id;
+   `sh3-pc.app/Contents/MacOS/sh3-pc --stop` ends a game that hangs, and the game's `savedata/disp.ini` is kept
+   across a forced stop as on Linux.
 
 To build it on a Mac: `brew install sdl2 cmake`, then
 
 ```sh
 bash tools/build-macos.sh          # -> build/macos/sh3 (the launcher; -DLAUNCHER_ONLY=ON, no game code)
-bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.0-macOS-arm64.zip
+bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.1-macOS-arm64.zip
 ```
 
 `tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
@@ -683,9 +712,10 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
 - `modes_test.c`: the display-mode list the game is offered.
 - `ini_test.c`: `rt_ini_set` on a real `sh3.ini` (the file the port rewrites on the player's disk).
 - `watchdog_test.c`: the Ctrl+Alt+End watcher, using its own binary as the stub game.
-- `play_e2e.sh`: the launcher's **Play** row end to end. `tests/stub_game.c` stands in for the copy's `sh3.exe`,
-  scripted keys walk the real menu, and the run passes only if Play starts the stub, the watcher registers, the
-  kill lands and the launcher exits 0.
+- `play_e2e.sh`: the launcher's **Play** row end to end. `tests/stub_game.c` stands in for the copy's `sh3.exe` and
+  empties `savedata/disp.ini` at start like the 2003 game, scripted keys walk the real menu, and the run passes
+  only if Play starts the stub, the watcher registers, the kill lands, the launcher puts the display settings back
+  in `disp.ini` (a second run from an empty one proves they are put back before Play too) and the launcher exits 0.
 - `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
   over the game's own in `data/`, the backups, and Off restoring them byte for byte. It also checks what the row
   reports it found, that a staged pack does not count its own copied `.arc` as the game's, that a fix without its
@@ -700,6 +730,11 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   Modernized build in `mods/sh3-modernized/`: fourteen Downs reach the row, Return starts that build from its own
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
 
+- `linux_smoke.sh`: the Linux launcher on CI's Linux runner (Xvfb), the AppImage included, with stub game folders:
+  the folder found, picked by the stand-in dialogs and remembered, a refused folder, and **Play** through a
+  stand-in Wine whose game empties `disp.ini` and waits like the 2003 one at its warning screen - `--stop` ends it,
+  the launcher exits 0, and the settings are back in `disp.ini`, restored before Play too when the run starts from
+  an empty one.
 - `macos_smoke.sh`: the macOS launcher on a Mac (CI's macOS runner), with a stand-in `osascript` folder dialog, a
   stand-in Wine and stub game folders: found, picked and remembered game folders, a refused folder, a wrapper
   folder, the app bundle beside a game folder, and **Play**.

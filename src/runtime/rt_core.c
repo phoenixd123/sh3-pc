@@ -27,6 +27,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <glob.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #endif
@@ -811,6 +812,17 @@ static int config_path(char *out, size_t n) {
     return 1;
 }
 
+/* The folder the launcher keeps its own files in: RecompLauncher's data folder when it runs us, else beside the
+ * launcher's executable (macOS: ~/Library/Application Support/sh3-pc). */
+static int launcher_data_dir(char *out, size_t n) {
+    const char *data = getenv("RECOMPLAUNCHER_DATA");
+    if (data && *data && strlen(data) < n) {
+        snprintf(out, n, "%s", data);
+        return 1;
+    }
+    return rt_config_dir(out, n);
+}
+
 /* The folder the launcher last used ("game=" on its own line, leading spaces and # comments allowed). */
 static int saved_game(char *out, size_t n) {
     char cfg[600], line[600];
@@ -1208,19 +1220,126 @@ static int in_path(const char *name, char *out, size_t n) {
     return 0;
 }
 
-/* A program and its arguments, run from cwd, waited for: its exit code, or -1 when it could not start. */
-static int run_wait(char *const argv[], const char *cwd) {
+/* The game's process group while the launcher waits for it. SIGINT, SIGTERM and SIGHUP (Ctrl+C in the terminal the
+ * AppImage or sh3 was started from, a closed terminal, `kill <launcher>`) go on to the whole group, so the game
+ * and the Wine processes it started end too. Without it a hung Wine game outlives the launcher and stays on
+ * screen. */
+static volatile sig_atomic_t wait_game;
+static volatile sig_atomic_t wait_stopped;
+
+static void wait_stop_signal(int sig) {
+    (void)sig;
+    wait_stopped = 1;
+    if (wait_game > 0) kill(-(pid_t)wait_game, SIGTERM);
+}
+
+/* A program and its arguments, run from cwd, waited for: its exit code, or -1 when it could not start. Each child
+ * gets a process group of its own. game=1 is the copy's own sh3.exe: its group is recorded in game.pid, the
+ * launcher's signals end it, and a stop signal gets the group SIGTERM, then SIGKILL after two seconds, since a
+ * hung game does not answer the first. `--stop` (stop_game below) ends the same group from another terminal. */
+static int run_wait(char *const argv[], const char *cwd, int game) {
+    struct sigaction sa, old_int, old_term, old_hup;
+    char pidfile[1200] = "", dir[700];
+    int have_pidfile = 0;
     pid_t p = fork();
     if (p < 0) return -1;
     if (p == 0) {
+        setpgid(0, 0);
         if (cwd && *cwd && chdir(cwd)) _exit(127);
         execvp(argv[0], argv);
         _exit(127);
     }
+    setpgid(p, p);  /* the child does this too: whichever runs first */
+    if (game) {
+        wait_game = p;
+        wait_stopped = 0;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = wait_stop_signal;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGINT, &sa, &old_int);
+        sigaction(SIGTERM, &sa, &old_term);
+        sigaction(SIGHUP, &sa, &old_hup);
+        if (launcher_data_dir(dir, sizeof dir)) {
+            snprintf(pidfile, sizeof pidfile, "%s/game.pid", dir);
+            FILE *f = fopen(pidfile, "w");
+            if (f) {
+                fprintf(f, "%ld\n", (long)p);
+                have_pidfile = fclose(f) == 0;
+            }
+        }
+        rt_log("launcher: game process id %ld; to stop a hung game run this launcher with --stop (or kill -9 -%ld)",
+               (long)p, (long)p);
+    }
     int st = 0;
-    while (waitpid(p, &st, 0) < 0)
-        if (errno != EINTR) return -1;
+    for (;;) {
+        pid_t r = waitpid(p, &st, wait_stopped ? WNOHANG : 0);
+        if (r == p) break;
+        if (r < 0) {
+            if (errno == EINTR) continue;
+            st = 0;
+            break;
+        }
+        if (r == 0) {  /* a stop signal came; the handler sent SIGTERM: give the group two seconds, then SIGKILL */
+            for (int i = 0; i < 20 && waitpid(p, &st, WNOHANG) == 0; i++) usleep(100000);
+            if (waitpid(p, &st, WNOHANG) == 0) {
+                kill(-p, SIGKILL);
+                while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
+            }
+            break;
+        }
+    }
+    if (game) {
+        if (wait_stopped) kill(-p, SIGKILL);  /* stragglers a stopped Wine game left in its group */
+        if (have_pidfile) remove(pidfile);
+        wait_game = 0;
+        sigaction(SIGINT, &old_int, NULL);
+        sigaction(SIGTERM, &old_term, NULL);
+        sigaction(SIGHUP, &old_hup, NULL);
+    }
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
+}
+
+/* 1 while any process is in the group; EPERM counts as alive. */
+static int group_alive(long pid) {
+    if (pid <= 1) return 0;
+    return kill(-(pid_t)pid, 0) == 0 || errno != ESRCH;
+}
+
+/* `--stop`: ends the game a launcher started and left running, from another terminal (AppImage --stop). Reads the
+ * process group from game.pid in the launcher's settings folder, sends SIGTERM, waits two seconds, then
+ * SIGKILL. 0 in every case: the message says what happened. */
+static int stop_game(void) {
+    char dir[700], pidfile[1200];
+    long pid = 0;
+    if (!launcher_data_dir(dir, sizeof dir)) {
+        printf("Silent Hill 3: no settings folder, so there is no game to stop.\n");
+        return 0;
+    }
+    snprintf(pidfile, sizeof pidfile, "%s/game.pid", dir);
+    FILE *f = fopen(pidfile, "r");
+    if (f) {
+        if (fscanf(f, "%ld", &pid) != 1) pid = 0;
+        fclose(f);
+    }
+    if (!group_alive(pid)) {
+        printf("Silent Hill 3: no game from this launcher is running.\n");
+        remove(pidfile);
+        return 0;
+    }
+    printf("Silent Hill 3: stopping the game (process %ld)...\n", pid);
+    fflush(stdout);
+    kill(-(pid_t)pid, SIGTERM);
+    for (int i = 0; i < 20 && group_alive(pid); i++) usleep(100000);
+    if (group_alive(pid)) {
+        kill(-(pid_t)pid, SIGKILL);
+        usleep(100000);
+    }
+    if (group_alive(pid))
+        printf("Silent Hill 3: the game (process %ld) did not stop.\n", pid);
+    else
+        printf("Silent Hill 3: the game is stopped.\n");
+    remove(pidfile);
+    return 0;
 }
 
 /* The picker runs on the system's own libraries: LD_LIBRARY_PATH (set by AppRun to the AppImage's usr/lib, for
@@ -1575,7 +1694,7 @@ static void write_wine_registry(const char *runner, int proton, const char *dir)
             argv[a++] = (char *)val;
             argv[a++] = "/f";
             argv[a] = NULL;
-            (void)run_wait(argv, NULL);
+            (void)run_wait(argv, NULL, 0);
         }
 }
 #endif
@@ -1807,6 +1926,62 @@ static void saves_sync(int to_game) {
 #endif
     if (n) rt_log("launcher: saves: %d file(s) copied %s", n, to_game ? "to the game folder" : "to RecompLauncher's data folder");
 }
+
+/* The 2003 sh3.exe empties savedata/disp.ini when it starts and writes it again only on a clean exit. Found empty
+ * at start - after a crash, a forced stop, a power cut - it says "A crash occurred the last time the game was
+ * played. Using safe graphics options." and falls back to safe graphics. The launcher keeps the last non-empty
+ * file in its settings folder, one per game folder: an empty disp.ini gets those settings back before and after
+ * the game runs, so a stopped game no longer resets what the player chose. A deleted disp.ini is the player
+ * resetting the settings: the kept copy goes too. */
+static void disp_keep(void) {
+    char path[1200], keep[1200], dir[700], buf[4096];
+    stat_t st;
+    if (!rt_game_dir[0] || !launcher_data_dir(dir, sizeof dir)) return;
+    uint32_t h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)rt_game_dir; *p; p++) h = (h ^ *p) * 16777619u;
+    snprintf(keep, sizeof keep, "%s/disp-%08x.ini.keep", dir, (unsigned)h);
+    snprintf(path, sizeof path, "%s/savedata/disp.ini", rt_game_dir);
+    if (stat(path, &st) != 0) {  /* no file: a first run, or the player deleted it to reset the settings */
+        remove(keep);
+        return;
+    }
+    if (!S_ISDIR(st.st_mode) && st.st_size > 0) {
+        copy_newer(path, keep);  /* a clean exit: these are the settings to keep */
+        return;
+    }
+    FILE *f = fopen(keep, "rb");
+    if (!f) return;
+    size_t n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    if (!n) return;
+    f = fopen(path, "wb");
+    if (!f) {
+        rt_log("launcher: savedata/disp.ini was empty and could not be restored");
+        return;
+    }
+    size_t w = fwrite(buf, 1, n, f);
+    int bad = fclose(f) != 0;
+    if (w != n || bad)
+        rt_log("launcher: savedata/disp.ini was empty and could not be restored");
+    else
+        rt_log("launcher: savedata/disp.ini was empty (the game did not exit cleanly): restored the last display settings");
+}
+
+#ifndef _WIN32
+/* Starts the copy's own sh3.exe with runner from here and waits for it, with the game's display settings kept
+ * around the run: 1, Play is done then. argv is the runner's command line: {wine, exe} or {proton, run, exe}. */
+static int play_through(const char *runner, char **argv, const char *exe, int proton) {
+    if (proton) rt_log("launcher: starting the copy's own %s with Proton (%s)", exe, runner);
+    else rt_log("launcher: starting the copy's own %s with %s", exe, runner);
+    rt_window_hide();
+    saves_sync(1);
+    disp_keep();
+    run_wait(argv, rt_game_dir, 1);
+    disp_keep();
+    saves_sync(0);
+    return 1;
+}
+#endif /* !_WIN32 */
 #endif
 
 int rt_run_original(void) {
@@ -1875,6 +2050,7 @@ int rt_run_original(void) {
     si.cb = sizeof si;
     snprintf(text, sizeof text, "\"%s\"", exe);
     saves_sync(1);
+    disp_keep();
     if (!CreateProcessA(exe, text, NULL, NULL, FALSE, 0, NULL, rt_game_dir, &si, &pi)) {
         snprintf(why, sizeof why,
                  "The game's sh3.exe could not be started (error %lu).\n\nIt may need the compatibility mode the "
@@ -1888,6 +2064,7 @@ int rt_run_original(void) {
     rt_window_hide();
     rt_watch_child(pi.hProcess);
     CloseHandle(pi.hProcess);
+    disp_keep();
     saves_sync(0);
     return 1;
 #elif defined(__APPLE__)
@@ -1907,12 +2084,7 @@ int rt_run_original(void) {
     if (apple_wine(runner, sizeof runner)) {
         write_wine_registry(runner, 0, rt_game_dir);
         char *argv[] = {runner, exe, NULL};
-        rt_log("launcher: starting the copy's own %s with %s", exe, runner);
-        rt_window_hide();
-        saves_sync(1);
-        run_wait(argv, rt_game_dir);
-        saves_sync(0);
-        return 1;
+        return play_through(runner, argv, exe, 0);
     }
     rt_say("Silent Hill 3 needs Wine to start the copy's own sh3.exe on macOS.\n\n"
            "Install Wine (for example: brew install --cask wine-stable), then press Play again.");
@@ -1931,43 +2103,41 @@ int rt_run_original(void) {
         rt_say(text);
         return 0;
     }
-    if (in_path("wine", runner, sizeof runner) || in_path("wine64", runner, sizeof runner) ||
-        in_path("wine-stable", runner, sizeof runner)) {
-        write_wine_registry(runner, 0, rt_game_dir);
-        char *argv[] = {runner, exe, NULL};
-        rt_log("launcher: starting the copy's own %s with %s", exe, runner);
-        rt_window_hide();
-        saves_sync(1);
-        run_wait(argv, rt_game_dir);
-        saves_sync(0);
-        return 1;
-    }
-    if (find_proton(runner, sizeof runner)) {
-        const char *data = getenv("RECOMPLAUNCHER_DATA");
-        const char *home = getenv("HOME");
-        const char *cut = strstr(runner, "/steamapps/");
-        if (!cut) cut = strstr(runner, "/compatibilitytools.d/");
-        size_t rl = cut ? (size_t)(cut - runner) : strlen(runner);
-        if (rl < sizeof root) {
-            memcpy(root, runner, rl);
-            root[rl] = 0;
+    /* SH3_RUNNER=proton starts Steam's Proton even when Wine is on PATH: the 2003 game under Wine is known to
+     * crash or hang at its intro movie, and another runner is the first thing to try. Anything else keeps Wine
+     * first, with Proton as the fallback. */
+    const char *want = getenv("SH3_RUNNER");
+    int proton_first = want && !strcasecmp(want, "proton");
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == proton_first) {  /* Wine on pass 0 normally, Proton when SH3_RUNNER=proton */
+            if (in_path("wine", runner, sizeof runner) || in_path("wine64", runner, sizeof runner) ||
+                in_path("wine-stable", runner, sizeof runner)) {
+                write_wine_registry(runner, 0, rt_game_dir);
+                char *argv[] = {runner, exe, NULL};
+                return play_through(runner, argv, exe, 0);
+            }
+        } else if (find_proton(runner, sizeof runner)) {
+            const char *data = getenv("RECOMPLAUNCHER_DATA");
+            const char *home = getenv("HOME");
+            const char *cut = strstr(runner, "/steamapps/");
+            if (!cut) cut = strstr(runner, "/compatibilitytools.d/");
+            size_t rl = cut ? (size_t)(cut - runner) : strlen(runner);
+            if (rl < sizeof root) {
+                memcpy(root, runner, rl);
+                root[rl] = 0;
+            }
+            if (data && *data) snprintf(prefix, sizeof prefix, "%s/proton", data);
+            else if (home && *home) snprintf(prefix, sizeof prefix, "%s/.local/share/sh3-pc/proton", home);
+            else prefix[0] = 0;
+            if (prefix[0]) {
+                mkdir(prefix, 0755);
+                setenv("STEAM_COMPAT_DATA_PATH", prefix, 1);
+            }
+            if (root[0]) setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", root, 1);
+            write_wine_registry(runner, 1, rt_game_dir);
+            char *argv[] = {runner, "run", exe, NULL};
+            return play_through(runner, argv, exe, 1);
         }
-        if (data && *data) snprintf(prefix, sizeof prefix, "%s/proton", data);
-        else if (home && *home) snprintf(prefix, sizeof prefix, "%s/.local/share/sh3-pc/proton", home);
-        else prefix[0] = 0;
-        if (prefix[0]) {
-            mkdir(prefix, 0755);
-            setenv("STEAM_COMPAT_DATA_PATH", prefix, 1);
-        }
-        if (root[0]) setenv("STEAM_COMPAT_CLIENT_INSTALL_PATH", root, 1);
-        write_wine_registry(runner, 1, rt_game_dir);
-        char *argv[] = {runner, "run", exe, NULL};
-        rt_log("launcher: starting the copy's own %s with Proton (%s)", exe, runner);
-        rt_window_hide();
-        saves_sync(1);
-        run_wait(argv, rt_game_dir);
-        saves_sync(0);
-        return 1;
     }
     rt_say("Silent Hill 3 needs Wine or Steam's Proton to start the copy's own sh3.exe on Linux.\n\n"
            "Install Wine (for example: sudo apt install wine), or add the port to Steam and pick Proton for it. "
@@ -2353,6 +2523,10 @@ int main(int argc, char **argv) {
         else socketExit();
     }
 #else
+#if !defined(_WIN32)
+    for (int i = 1; i < argc; i++)  /* --stop: end a game this launcher left running (AppImage and tarball) */
+        if (!strcmp(argv[i], "--stop")) return stop_game();
+#endif
     /* An argument (or SH3_DIR) that is not the game is an error, not a reason to ask: it is what a shortcut, a
      * dropped file or a script passes, and quietly using another folder would hide the mistake. A path can be the
      * game's folder, the game's own sh3.exe, or a disc, which is read far enough to be named. */

@@ -7,7 +7,30 @@
 #include <stdio.h>
 #include <windows.h>
 
+/* The 2003 sh3.exe empties savedata/disp.ini when it starts and writes it again only on a clean exit. The stub does
+ * the same, and notes how many bytes the file had when it started: the tests check that the launcher keeps the
+ * settings and puts them back. */
+static void start_like_the_game(void) {
+    FILE *f = fopen("savedata/disp.ini", "rb");
+    long n = -1;
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        n = ftell(f);
+        fclose(f);
+    }
+    f = fopen("stub-saw-disp.txt", "w");
+    if (f) {
+        fprintf(f, "%ld\n", n);
+        fclose(f);
+    }
+    if (n >= 0) {
+        f = fopen("savedata/disp.ini", "wb");
+        if (f) fclose(f);
+    }
+}
+
 static void hang_then_survive(void) {
+    start_like_the_game();
     Sleep(6000);
     FILE *f = fopen("stub-survived.txt", "w");
     if (f) fclose(f);

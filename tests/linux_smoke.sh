@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The Linux launcher's start, end to end on a virtual display (Xvfb), with stub game folders and no game files:
 # how it finds the game folder, what it remembers, the stand-in pickers (plain path, a warning line before it, a
-# file:// URI with %20, kdialog's arguments), a refused folder's sentence, and the same from inside the AppImage.
+# file:// URI with %20, kdialog's arguments), a refused folder's sentence, the same from inside the AppImage, and
+# Play through a stand-in Wine: --stop ends the game, and the game's savedata/disp.ini settings survive the stop.
 #
 #   bash tests/linux_smoke.sh     (on Linux, after tools/build-linux.sh and tools/make-appimage.sh)
 #
@@ -189,6 +190,109 @@ rm -f "$W/port/sh3-pc.ini"
 run7 "$W/i.log" HOME="$W/home" PATH="$W/empty" "$W/port/sh3" --game "$W/broken"
 grep -q "It has sh3.exe, but no data/ folder." "$W/i.log" || bad "the refusal did not say what the folder is missing"
 [ -f "$W/port/sh3-pc.ini" ] && bad "a folder that is not the game was saved in sh3-pc.ini"
+
+echo "== Play through a stand-in Wine: --stop ends the game, and the game's disp.ini settings are kept"
+mkdir -p "$W/wbin" "$W/play/game/data" "$W/play/game/savedata" "$W/play/port"
+cp "$BIN" "$W/play/port/sh3"
+printf 'stub' > "$W/play/game/sh3.exe"
+: > "$W/play/game/savedata/port-credits"
+printf 'resolution 1280 720\nfullscreen 0\n' > "$W/play/disp.orig"
+disp_bytes=$(wc -c < "$W/play/disp.orig" | tr -d ' ')
+cp "$W/play/disp.orig" "$W/play/game/savedata/disp.ini"
+cat > "$W/wbin/wine" <<'SH'
+#!/bin/sh
+# A stand-in Wine: reg add is acknowledged, and sh3.exe behaves like the 2003 game at its warning screen - it notes
+# how big savedata/disp.ini was when it started, empties it, and waits until it is stopped.
+if [ "${1:-}" = "reg" ]; then exit 0; fi
+echo "wine-stub: $*" >> "$WINE_STUB_LOG"
+exe=$1
+dir=$(dirname "$exe")
+wc -c < "$dir/savedata/disp.ini" 2>/dev/null | tr -d ' ' > "$dir/stub-saw-disp.txt"
+: > "$dir/savedata/disp.ini"
+echo $$ > "$STUB_PIDFILE"
+exec sleep 120
+SH
+chmod +x "$W/wbin/wine"
+
+# play_stop <log> <name> <runner log line>: starts the launcher on the virtual display, waits for the stand-in
+# game to empty disp.ini, stops it with --stop as a player at another terminal would, and checks the launcher exits
+# 0 with the settings put back and the game gone. PLAY_RUNNER=proton starts the run with SH3_RUNNER=proton.
+play_stop() {
+    local log=$1 name=$2 runner_line=$3 lp i=0 code=0 out spid
+    rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/port/game.pid"
+    xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
+        PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
+        SH3_RUNNER="${PLAY_RUNNER:-}" SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" \
+        "$W/play/port/sh3" --game "$W/play/game" > "$log" 2>&1 &
+    lp=$!
+    while [ ! -s "$W/play/game/stub-game.pid" ] && [ "$i" -lt 300 ] && kill -0 "$lp" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+    if [ ! -s "$W/play/game/stub-game.pid" ]; then
+        bad "$name: the stand-in game did not start (log: $(tail -n 4 "$log" | tr '\n' ' '))"
+        kill -9 "$lp" 2>/dev/null
+        wait "$lp" 2>/dev/null
+        return 1
+    fi
+    grep -q "$runner_line" "$log" || bad "$name: the log does not name the runner the game was started with"
+    grep -q "launcher: game process id " "$log" || bad "$name: the launcher did not log the game's process id"
+    grep -q "wine-stub: .*sh3.exe" "$W/play/wine.log" ||
+        bad "$name: the stand-in Wine did not get sh3.exe ($(tail -n 2 "$W/play/wine.log" | tr '\n' ' '))"
+    [ -s "$W/play/port/game.pid" ] || bad "$name: game.pid was not in the launcher's settings folder while the game ran"
+    [ -s "$W/play/game/savedata/disp.ini" ] && bad "$name: the stand-in game did not empty disp.ini"
+    out=$("$W/play/port/sh3" --stop 2>&1)
+    echo "$out" > "$W/play/stop.out"
+    echo "$out" | grep -q "the game is stopped" || bad "$name: --stop did not stop the game ($out)"
+    i=0
+    while kill -0 "$lp" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
+    if kill -0 "$lp" 2>/dev/null; then
+        bad "$name: the launcher did not exit after --stop"
+        kill -9 "$lp" 2>/dev/null
+    fi
+    wait "$lp"
+    code=$?
+    [ "$code" = 0 ] || bad "$name: the launcher exited $code after --stop; expected 0"
+    spid=$(cat "$W/play/game/stub-game.pid")
+    kill -0 "$spid" 2>/dev/null && bad "$name: the stand-in game (process $spid) is still running after --stop"
+    [ -e "$W/play/port/game.pid" ] && bad "$name: game.pid was left behind after the stop"
+    grep -q "launcher: savedata/disp.ini was empty (the game did not exit cleanly): restored the last display settings" "$log" ||
+        bad "$name: the launcher did not say it restored disp.ini"
+    cmp -s "$W/play/disp.orig" "$W/play/game/savedata/disp.ini" || bad "$name: the stopped game's disp.ini was not restored"
+    return 0
+}
+
+play_stop "$W/p1.log" "Play" "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine"
+[ "$(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null)" = "$disp_bytes" ] ||
+    bad "Play: the game did not start with the saved disp.ini settings (saw $(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null))"
+ls "$W/play/port"/disp-*.ini.keep >/dev/null 2>&1 || bad "Play: the launcher kept no copy of the display settings"
+
+# A launcher that died or a power cut leaves disp.ini empty: before Play the settings are put back, so the game
+# starts with them and never says "A crash occurred the last time the game was played." This run also has
+# SH3_RUNNER=proton: a stand-in Steam Proton must be used in place of Wine, with the compat data path set.
+mkdir -p "$W/home/.local/share/sh3-pc" "$W/home/.local/share/Steam/steamapps/common/Proton Experimental"
+cat > "$W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton" <<'SH'
+#!/bin/sh
+# A stand-in Steam Proton: "proton run <exe>", reg add is acknowledged, and the game is handed to the stand-in Wine.
+if [ "${1:-}" != "run" ]; then exit 2; fi
+shift
+echo "proton-stub: data=${STEAM_COMPAT_DATA_PATH:-none} $*" >> "$WINE_STUB_LOG"
+exec wine "$@"
+SH
+chmod +x "$W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton"
+: > "$W/play/game/savedata/disp.ini"
+rm -f "$W/play/game/stub-saw-disp.txt" "$W/play/wine.log"
+PLAY_RUNNER=proton play_stop "$W/p2.log" "Play from an empty disp.ini with SH3_RUNNER=proton" \
+    "launcher: starting the copy's own .*sh3.exe with Proton ($W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton)"
+grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
+    bad "SH3_RUNNER=proton: the stand-in Proton was not started with the compat data path ($(tail -n 2 "$W/play/wine.log" | tr '\n' ' '))"
+[ "$(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null)" = "$disp_bytes" ] ||
+    bad "Play from an empty disp.ini: the settings were not put back before the game started (saw $(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null))"
+[ "$(grep -c "restored the last display settings" "$W/p2.log")" -ge 2 ] ||
+    bad "Play from an empty disp.ini: disp.ini was not restored before and after the run"
+
+# With no game running, --stop says so and exits 0.
+out=$("$W/port/sh3" --stop 2>&1)
+code=$?
+[ "$code" = 0 ] || bad "--stop with no game exited $code; expected 0"
+echo "$out" | grep -q "no game from this launcher is running" || bad "--stop with no game did not say so ($out)"
 
 if [ "$fail" = 0 ]; then echo "linux smoke: all checks passed"; fi
 exit "$fail"

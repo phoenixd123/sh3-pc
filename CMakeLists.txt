@@ -9,7 +9,7 @@ endif()
 set(PORT_AUTHOR "phoenixd123" CACHE STRING "Name shown in the launcher's credits")
 set(PORT_NAME "SH3-PC" CACHE STRING "Title shown in the launcher")
 # The version the updater compares GitHub's newest release with.
-set(PORT_VERSION "1.19.0" CACHE STRING "Version the launcher reports and updates from")
+set(PORT_VERSION "1.19.1" CACHE STRING "Version the launcher reports and updates from")
 
 # Building the launcher without the recompiled game code: the release's launcher-only build, and the only build
 # macOS can run (the game's renderer would need OpenGL 4.3; macOS offers 4.1). tools/regen.sh fills

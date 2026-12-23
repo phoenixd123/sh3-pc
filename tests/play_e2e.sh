@@ -9,7 +9,10 @@
 #
 # SH3_WATCH_KILL_MS ends the stub two seconds in, so what the run proves is the whole chain: Play -> confirm ->
 # CreateProcess of sh3.exe -> hidden launcher window -> watcher registering Ctrl+Alt+End -> kill -> exit 0. The
-# stub writes stub-survived.txt only if it reaches six seconds, so a kill that did not land is caught.
+# stub writes stub-survived.txt only if it reaches six seconds, so a kill that did not land is caught. It empties
+# savedata/disp.ini at start, like the 2003 game, so the run also proves that the launcher keeps the game's display
+# settings in its settings folder and puts them back after the kill. A second run, from an empty disp.ini, proves
+# they are put back before Play.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 ZIG=${ZIG:-build/.tools/zig-windows-x86_64-0.13.0/zig.exe}
@@ -21,7 +24,7 @@ bad() { echo "FAILED: $1"; fail=1; }
 [ -f dist/SDL2.dll ] || { echo "dist/SDL2.dll is missing: the launcher opens its window with it"; exit 1; }
 
 rm -rf "$OUT"
-mkdir -p "$OUT/game/data" "$OUT/launcher/savedata"
+mkdir -p "$OUT/game/data" "$OUT/game/savedata" "$OUT/launcher/savedata"
 # No first-launch credits screen in the middle of the script: the launcher looks for the marker in its working
 # folder, which is the game folder once the Play path can run, and in its own savedata/ before that.
 touch "$OUT/game/port-credits" "$OUT/launcher/savedata/port-credits"
@@ -41,6 +44,10 @@ printf '# written by the launcher: the folder holding sh3.exe and data/\ngame=%s
 printf 'resolution=1280x720\nfullscreen=0\nmute=1\nautoupdate=0\ncam_mod=1\n' > "$OUT/game/sh3.ini"
 mkdir -p "$OUT/game/mods/camera-mod"
 printf 'the camera mod' > "$OUT/game/mods/camera-mod/d3d8.dll"
+# The game's own display settings file (the 2003 game's savedata/disp.ini), as a clean exit leaves it.
+printf 'resolution 1280 720\nfullscreen 0\n' > "$OUT/launcher/disp.orig"
+cp "$OUT/launcher/disp.orig" "$OUT/game/savedata/disp.ini"
+disp_bytes=$(wc -c < "$OUT/launcher/disp.orig" | tr -d ' ')
 
 ( cd "$OUT/launcher" && SH3_LAUNCHER=1 SH3_CONFIRM=yes SH3_REGISTRY_READY=1 SH3_WATCH_KILL_MS=2000 \
     SH3_KEYS="9:Return,12:Return" timeout -s KILL 40 ./sh3-pc-launcher.exe > run.log 2>&1 )
@@ -57,5 +64,33 @@ grep -q "watchdog: SH3_WATCH_KILL_MS, ending the game" "$log" || bad "the watche
 grep -q "camera mod: staged d3d8.dll" "$log" || bad "cam_mod=1 did not stage the camera mod beside sh3.exe"
 [ -f "$OUT/game/d3d8.dll" ] && [ -f "$OUT/game/camera-mod.staged" ] || bad "the camera mod is not beside sh3.exe"
 
-if [ "$fail" = 0 ]; then echo "play: all checks passed (menu -> camera mod staged -> sh3.exe -> kill -> exit 0)"; fi
+# savedata/disp.ini: the stub saw the settings, emptied them and was killed; the launcher put them back from the copy
+# it keeps in its settings folder (disp-<id>.ini.keep).
+[ "$(cat "$OUT/game/stub-saw-disp.txt" 2>/dev/null)" = "$disp_bytes" ] ||
+    bad "the stub game did not start with the saved disp.ini settings (saw $(cat "$OUT/game/stub-saw-disp.txt" 2>/dev/null))"
+cmp -s "$OUT/launcher/disp.orig" "$OUT/game/savedata/disp.ini" || bad "the killed game's disp.ini was not restored"
+ls "$OUT/launcher"/disp-*.ini.keep >/dev/null 2>&1 || bad "the launcher kept no copy of the display settings"
+cmp -s "$OUT/launcher/disp.orig" "$OUT/launcher"/disp-*.ini.keep || bad "the kept disp.ini is not the game's own settings"
+grep -q "launcher: savedata/disp.ini was empty (the game did not exit cleanly): restored the last display settings" "$log" ||
+    bad "the launcher did not say it restored disp.ini"
+
+# A second run from an empty disp.ini - a launcher that died, or a power cut: the settings are put back before
+# Play, so the 2003 game finds them and never says "A crash occurred the last time the game was played."
+: > "$OUT/game/savedata/disp.ini"
+rm -f "$OUT/game/stub-saw-disp.txt" "$OUT/game/stub-survived.txt" "$OUT/game/d3d8.dll" "$OUT/game/camera-mod.staged"
+printf 'resolution=1280x720\nfullscreen=0\nmute=1\nautoupdate=0\ncam_mod=0\n' > "$OUT/game/sh3.ini"
+( cd "$OUT/launcher" && SH3_LAUNCHER=1 SH3_CONFIRM=yes SH3_REGISTRY_READY=1 SH3_WATCH_KILL_MS=2000 \
+    SH3_KEYS="9:Return,12:Return" timeout -s KILL 40 ./sh3-pc-launcher.exe > run2.log 2>&1 )
+code=$?
+log2="$OUT/launcher/run2.log"
+[ "$code" = 0 ] || bad "the second run exited $code; expected 0 once the game it started had been ended"
+[ "$(cat "$OUT/game/stub-saw-disp.txt" 2>/dev/null)" = "$disp_bytes" ] ||
+    bad "Play did not put the saved disp.ini back before starting the game (saw $(cat "$OUT/game/stub-saw-disp.txt" 2>/dev/null))"
+[ "$(grep -c "restored the last display settings" "$log2")" -ge 2 ] ||
+    bad "disp.ini was not restored before and after the second run ($(grep -c "restored the last display settings" "$log2"))"
+cmp -s "$OUT/launcher/disp.orig" "$OUT/game/savedata/disp.ini" || bad "the second run's disp.ini is not the game's own settings"
+
+if [ "$fail" = 0 ]; then
+    echo "play: all checks passed (menu -> camera mod staged -> sh3.exe -> kill -> disp.ini restored -> second play with the settings put back -> exit 0)"
+fi
 exit "$fail"
