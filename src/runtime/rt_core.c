@@ -1882,10 +1882,12 @@ static int auto_game_dir(char *out, size_t n, int wide) {
 
 #ifndef __APPLE__
 /* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. Packages
- * put Proton in the system's compatibilitytools.d too: CachyOS's proton-cachyos-slr and proton-cachyos-native
- * install into /usr/share/steam/compatibilitytools.d. */
+ * put Proton in the system's compatibilitytools.d too: CachyOS's proton-cachyos-native and proton-cachyos-slr
+ * install into /usr/share/steam/compatibilitytools.d. The launcher runs "proton run" itself, outside Steam
+ * and its Linux Runtime, so among system packages the host-native build is preferred: the -slr one is built
+ * for Steam's runtime. */
 static int find_proton(char *out, size_t n) {
-    static const char *const pats[] = {
+    static const char *const home_pats[] = {
         "/.steam/steam/steamapps/common/Proton*/proton",
         "/.local/share/Steam/steamapps/common/Proton*/proton",
         "/.steam/root/compatibilitytools.d/*/proton",
@@ -1893,34 +1895,37 @@ static int find_proton(char *out, size_t n) {
         "/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common/Proton*/proton",
         "/.var/app/com.valvesoftware.Steam/.local/share/Steam/compatibilitytools.d/*/proton",
     };
-    static const char *const system[] = {
+    static const char *const sys_pats[] = {
         "/usr/share/steam/compatibilitytools.d/*/proton",
         "/usr/local/share/steam/compatibilitytools.d/*/proton",
         "/usr/share/steam/steamapps/common/Proton*/proton",
     };
     const char *home = getenv("HOME");
-    for (size_t i = 0; i < sizeof pats / sizeof *pats + sizeof system / sizeof *system; i++) {
-        char pat[1024];
-        glob_t g;
-        if (i < sizeof pats / sizeof *pats) {
-            if (!home || !*home) continue;
-            snprintf(pat, sizeof pat, "%s%s", home, pats[i]);
-        } else
-            snprintf(pat, sizeof pat, "%s", system[i - sizeof pats / sizeof *pats]);
-        if (glob(pat, 0, NULL, &g) == 0 && g.gl_pathc) {
-            size_t pick = 0;
-            int best = -1;
-            for (size_t k = 0; k < g.gl_pathc; k++) {
-                /* Proton Experimental is the usual default when several are there; among system packages, the
-                 * -slr one CachyOS recommends. */
-                int score = strstr(g.gl_pathv[k], "Experimental") ? 2 : strstr(g.gl_pathv[k], "slr") ? 1 : 0;
-                if (score > best) best = score, pick = k;
+    for (int s = 0; s < 2; s++) {
+        const char *const *pats = s ? sys_pats : home_pats;
+        size_t count = s ? sizeof sys_pats / sizeof *sys_pats : sizeof home_pats / sizeof *home_pats;
+        if (!s && (!home || !*home)) continue;
+        for (size_t i = 0; i < count; i++) {
+            char pat[1024];
+            glob_t g;
+            if (s) snprintf(pat, sizeof pat, "%s", pats[i]);
+            else snprintf(pat, sizeof pat, "%s%s", home, pats[i]);
+            if (glob(pat, 0, NULL, &g) == 0 && g.gl_pathc) {
+                size_t pick = 0;
+                int best = -1;
+                for (size_t k = 0; k < g.gl_pathc; k++) {
+                    /* Proton Experimental is the usual default when several are in Steam; among the system
+                     * packages, CachyOS's host-native build. */
+                    int score = strstr(g.gl_pathv[k], "Experimental") ? 2
+                              : s && strstr(g.gl_pathv[k], "proton-cachyos-native") ? 1 : 0;
+                    if (score > best) best = score, pick = k;
+                }
+                snprintf(out, n, "%s", g.gl_pathv[pick]);
+                globfree(&g);
+                return 1;
             }
-            snprintf(out, n, "%s", g.gl_pathv[pick]);
             globfree(&g);
-            return 1;
         }
-        globfree(&g);
     }
     return 0;
 }
@@ -2531,12 +2536,13 @@ static void movie_skip(int before) {
         remove(keep);  /* the file is not the empty one this run made: the kept copy is not needed */
 }
 
-/* runner= in sh3.ini (Options > Runner) and SH3_RUNNER=proton in the environment ask for the same thing: Steam's
- * Proton first, with Wine as the fallback. */
+/* runner= in sh3.ini (Options > Runner) says which program goes first: "proton" is Steam's Proton, anything else
+ * Wine. SH3_RUNNER in the environment decides for one run: "proton", or anything else (for example "wine") for
+ * Wine first even when the file says proton. */
 static int proton_first_wanted(void) {
     const char *env = getenv("SH3_RUNNER");
     char v[16];
-    if (env && !strcasecmp(env, "proton")) return 1;
+    if (env && *env) return !strcasecmp(env, "proton");
     return rt_ini_get("runner", v, sizeof v) && !strcasecmp(v, "proton");
 }
 
@@ -2544,22 +2550,29 @@ static int proton_first_wanted(void) {
  * variable themselves: WINEDEBUG=-all turns Wine's debug channels off (less checking and logging, which Wine's
  * performance notes suggest), and mesa_glthread=true (Mesa) and __GL_THREADED_OPTIMIZATIONS=1 (NVIDIA's
  * driver) move the GL calls to a driver thread. Proton runs keep their own WINEDEBUG, and Proton's DXVK
- * ignores both GL variables. */
-static void game_perf_env(int proton) {
-    char set[160] = "";
-    if (!proton && !getenv("WINEDEBUG")) {
-        setenv("WINEDEBUG", "-all", 0);
-        strncat(set, " WINEDEBUG=-all", sizeof set - strlen(set) - 1);
+ * ignores both GL variables. Returns the variables it set, so game_perf_env_undo puts the environment back. */
+static unsigned game_perf_env(int proton) {
+    static const char *const vars[][2] = {
+        {"WINEDEBUG", "-all"},
+        {"mesa_glthread", "true"},
+        {"__GL_THREADED_OPTIMIZATIONS", "1"},
+    };
+    unsigned set = 0;
+    char line[160] = "";
+    for (int i = 0; i < (int)(sizeof vars / sizeof *vars); i++) {
+        if (i == 0 && proton) continue;  /* Proton sets its own WINEDEBUG */
+        if (getenv(vars[i][0])) continue;
+        setenv(vars[i][0], vars[i][1], 0);
+        set |= 1u << i;
+        snprintf(line + strlen(line), sizeof line - strlen(line), " %s=%s", vars[i][0], vars[i][1]);
     }
-    if (!getenv("mesa_glthread")) {
-        setenv("mesa_glthread", "true", 0);
-        strncat(set, " mesa_glthread=true", sizeof set - strlen(set) - 1);
-    }
-    if (!getenv("__GL_THREADED_OPTIMIZATIONS")) {
-        setenv("__GL_THREADED_OPTIMIZATIONS", "1", 0);
-        strncat(set, " __GL_THREADED_OPTIMIZATIONS=1", sizeof set - strlen(set) - 1);
-    }
-    if (set[0]) rt_log("launcher: Linux performance defaults for this run:%s", set);
+    if (line[0]) rt_log("launcher: Linux performance defaults for this run:%s", line);
+    return set;
+}
+static void game_perf_env_undo(unsigned set) {
+    static const char *const names[] = {"WINEDEBUG", "mesa_glthread", "__GL_THREADED_OPTIMIZATIONS"};
+    for (int i = 0; i < (int)(sizeof names / sizeof *names); i++)
+        if (set & (1u << i)) unsetenv(names[i]);
 }
 #endif /* __linux__ */
 
@@ -2581,10 +2594,13 @@ static int play_through(const char *runner, char **argv, const char *exe, int pr
     disp_keep();
 #ifdef __linux__
     movie_skip(1);
-    game_perf_env(proton);
+    unsigned perf_env = game_perf_env(proton);
 #endif
     double t0 = now_mono();
     int code = run_wait(argv, rt_game_dir, 1);
+#ifdef __linux__
+    game_perf_env_undo(perf_env);
+#endif
     double secs = now_mono() - t0;
     if (!(secs > 0)) secs = 0;
 #ifdef __linux__

@@ -452,7 +452,7 @@ the row starts it as it is.
 | `autoupdate=1` | the launcher checks GitHub for a newer release when it starts (default; `0` only answers **Check for updates** in the menu). Windows only |
 | `stop_key=ctrl+alt+end` | Linux, Play: the key that ends the 2003 game if it stops answering; the launcher holds it grabbed on the X display while the game runs (Options > Stop key). The row has `ctrl+alt+end`, `ctrl+alt+home`, `ctrl+alt+f12`, `ctrl+alt+pause` and `off`; in the file any of `ctrl`, `alt`, `shift`, `super` plus `end`, `home`, `insert`, `delete`, `pause`, `esc`, `f1`-`f12`, `a`-`z` or `0`-`9` works (at least one of Ctrl, Alt or Super), and `off` turns it off. The port's own build ignores it |
 | `skip_intro=1` | Linux, Play: on by default; `data/movie/op.000`, the 2003 game's opening movie, is emptied while Play runs and the original is put back after (Options > Skip intro). `0` plays the movie as the game wrote it. The port's own build ignores it |
-| `runner=auto` | Linux, Play: which program starts the copy's own `sh3.exe`. `auto` is Wine when one is installed (Steam's Proton otherwise); `proton` tries Proton first, with Wine as the fallback (Options > Runner; `SH3_RUNNER=proton` in the environment does the same for one run). Wine is looked for on `PATH` and at `/opt/wine-cachyos/bin/wine` (CachyOS's `wine-cachyos-opt`); Proton in the Steam folder and in `/usr/share/steam/compatibilitytools.d` (CachyOS's `proton-cachyos-slr` and `proton-cachyos-native`). The port's own build ignores it |
+| `runner=auto` | Linux, Play: which program starts the copy's own `sh3.exe`. `auto` is Wine when one is installed (Steam's Proton otherwise); `proton` tries Proton first, with Wine as the fallback (Options > Runner; `SH3_RUNNER=proton` in the environment does the same for one run, and `SH3_RUNNER=wine` keeps Wine first for one run whatever the file says). Wine is looked for on `PATH` and at `/opt/wine-cachyos/bin/wine` (CachyOS's `wine-cachyos-opt`); Proton in the Steam folder and in `/usr/share/steam/compatibilitytools.d` (CachyOS's `proton-cachyos-native` and `proton-cachyos-slr`; the launcher prefers the native one, which needs no Steam runtime). The port's own build ignores it |
 
 The port keeps one file of its own beside its executable: `sh3-pc.ini`, holding `game=`, the folder the launcher
 was pointed at. **Options > Game folder** picks it again with the Windows folder dialog, starting where it is now,
@@ -530,7 +530,7 @@ comes from: the compiler uses this CPU's own instructions (AVX2 and newer), the 
 x86-64-v3 packages. The binary then runs on this PC only; `NATIVE=0` (or `--portable`) makes a portable build,
 and `--native` asks for the same build on another distribution. Packages: `sudo pacman -S --needed base-devel
 cmake ninja sdl2`, and Python 3 with `requirements.txt` for `tools/regen.sh`. For play through Wine or Proton:
-`proton-cachyos-slr` with **Options > Runner > Proton first** (Proton uses DXVK on Vulkan and NTSync), and
+`proton-cachyos-native` with **Options > Runner > Proton first** (Proton uses DXVK on Vulkan and NTSync), and
 `vsync=0`, `filter=0` in `sh3.ini` for the most frames. **Not measured here**: there is no CachyOS machine in
 front of this project.
 
@@ -561,13 +561,16 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.4-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`, or CachyOS's `/opt/wine-cachyos/bin/wine`), or through Steam's Proton when Wine is
-  not there (the Steam folder, or a system-wide one such as CachyOS's `proton-cachyos-slr` in
+  not there (the Steam folder, or a system-wide one such as CachyOS's `proton-cachyos-native` in
   `/usr/share/steam/compatibilitytools.d`). With neither installed it says so on screen and starts nothing. The
   log line `launcher: starting the copy's own ... with ...` names the program it used.
 - **Options > Runner** (Linux, `runner=` in `sh3.ini`) picks the program: **Wine first** (the default) or
   **Proton first**, with the other as the fallback. This is the way to play under Proton on CachyOS when Wine is
-  installed: `sudo pacman -S proton-cachyos-slr`, then set Runner to Proton first. Proton brings DXVK (Direct3D
-  8 through Vulkan) and NTSync. `SH3_RUNNER=proton` does the same as the row, for one run.
+  installed: `sudo pacman -S proton-cachyos-native`, then set Runner to Proton first. That is the host-native
+  Proton-CachyOS build, the one for a program started outside Steam (the `-slr` package is built for Steam's
+  Linux Runtime; the launcher still uses it when it is the only Proton there is). Proton brings DXVK (Direct3D
+  8 through Vulkan) and NTSync. `SH3_RUNNER=proton` does the same as the row for one run; `SH3_RUNNER=wine`
+  keeps Wine first for one run whatever the file says.
 - **Performance defaults for the Wine run (Linux)**: before the copy's own `sh3.exe` starts, the launcher sets
   `WINEDEBUG=-all` (Wine's debug channels off: less checking and logging, as Wine's own performance notes
   suggest) and the threaded GL variables `mesa_glthread=true` (Mesa) and `__GL_THREADED_OPTIMIZATIONS=1`
@@ -626,7 +629,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   how it ended: `launcher: the copy's own sh3.exe ran 42.0 s, then the stop key ended it`. To try Proton while
   Wine is installed, set **Options > Runner** to **Proton first** (or start the launcher with `SH3_RUNNER=proton`,
   `SH3_RUNNER=proton ./sh3-pc-1.19.4-Linux-x64.AppImage`): Proton is then tried first (Proton Experimental when
-  several are there, and CachyOS's `proton-cachyos-slr` from `/usr/share/steam/compatibilitytools.d`), with Wine
+  several are there, and CachyOS's `proton-cachyos-native` from `/usr/share/steam/compatibilitytools.d`), with Wine
   as the fallback when there is none, and the log says `with Proton (...)`. For play on Linux that does not depend
   on Wine, build the port from your own copy (`bash tools/regen.sh`, `tools/build-linux.sh`).
 - SDL2 from the build machine, with the helper libraries SDL2 links that a desktop can lack (libdecor, the X11
@@ -835,8 +838,9 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   `data/movie/op.000`: the game sees an empty file while Play runs and the original is back after the stop,
   `skip_intro=0` leaves the movie alone, and a launcher killed with `kill -9` leaves the original in the keep
   file for the next Play to put back. `runner = proton` in `sh3.ini` starts the stand-in Proton first, as
-  `SH3_RUNNER=proton` does, and the Wine run is given `WINEDEBUG=-all`, `mesa_glthread=true` and
-  `__GL_THREADED_OPTIMIZATIONS=1` while the Proton run keeps `WINEDEBUG` unset.
+  `SH3_RUNNER=proton` does, `SH3_RUNNER=wine` keeps Wine first for that run, and the Wine run is given
+  `WINEDEBUG=-all`, `mesa_glthread=true` and `__GL_THREADED_OPTIMIZATIONS=1` while the Proton run keeps
+  `WINEDEBUG` unset.
 - `macos_smoke.sh`: the macOS launcher on a Mac (CI's macOS runner), with a stand-in `osascript` folder dialog, a
   stand-in Wine and stub game folders: found, picked and remembered game folders, a refused folder, a wrapper
   folder, the app bundle beside a game folder, and **Play**.

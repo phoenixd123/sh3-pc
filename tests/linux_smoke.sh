@@ -6,8 +6,8 @@
 # stop key (Ctrl+Alt+End, or the Ctrl+Alt+Home sh3.ini names, sent the way a keyboard sends it through the X test
 # extension) ends the game too, and Options > Skip intro empties the opening movie data/movie/op.000 for the run
 # and puts the original back afterwards. The Wine run is given the performance defaults (WINEDEBUG=-all and the
-# threaded GL variables), and runner = proton in sh3.ini starts the stand-in Proton first, as SH3_RUNNER=proton
-# does.
+# threaded GL variables), runner = proton in sh3.ini starts the stand-in Proton first, as SH3_RUNNER=proton
+# does, and SH3_RUNNER=wine keeps Wine first for that run whatever the file says.
 #
 #   bash tests/linux_smoke.sh     (on Linux, after tools/build-linux.sh and tools/make-appimage.sh)
 #
@@ -329,6 +329,8 @@ grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
     bad "runner=proton: the stand-in Proton was not started with the compat data path ($(tail -n 2 "$W/play/wine.log" | tr '\n' ' '))"
 [ "$(cat "$W/play/game/stub-saw-env.txt" 2>/dev/null)" = "unset|true|1" ] ||
     bad "runner=proton: the Proton run did not keep WINEDEBUG unset, or lost the threaded GL defaults (saw $(cat "$W/play/game/stub-saw-env.txt" 2>/dev/null))"
+PLAY_RUNNER=wine play_stop "$W/p2c.log" "Play with runner=proton in sh3.ini and SH3_RUNNER=wine" \
+    "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine" signal
 rm -f "$W/play/game/sh3.ini"
 
 echo "== Skip intro: the opening movie data/movie/op.000 is emptied for Play and the original is put back after"
