@@ -607,7 +607,13 @@ static void mm_timer_thread(void *unused) {
             if (t->live && t->due < next) next = t->due;
         }
         struct timespec ts;
+#ifdef __APPLE__
+        /* macOS has no pthread_condattr_setclock: mm_cv stays on the default CLOCK_REALTIME, so the deadline is
+         * counted from that clock. */
+        clock_gettime(CLOCK_REALTIME, &ts);
+#else
         clock_gettime(CLOCK_MONOTONIC, &ts);
+#endif
         uint64_t wait = next > now ? next - now : 0, abs_ns = (uint64_t)ts.tv_sec * 1000000000ull + ts.tv_nsec + wait;
         ts.tv_sec = abs_ns / 1000000000ull;
         ts.tv_nsec = abs_ns % 1000000000ull;
@@ -619,7 +625,9 @@ WINAPI(timeSetEvent, "timeSetEvent", 5) {
     if (!mm_thread_up) {
         pthread_condattr_t ca;
         pthread_condattr_init(&ca);
+#ifndef __APPLE__
         pthread_condattr_setclock(&ca, CLOCK_MONOTONIC);
+#endif
         pthread_cond_init(&mm_cv, &ca);
         mm_thread_up = 1;
         rt_spawn(mm_timer_thread, NULL, 256u << 10);
