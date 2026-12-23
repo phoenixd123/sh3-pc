@@ -1,7 +1,7 @@
 # Builds the macOS launcher (no game code: -DLAUNCHER_ONLY=ON), packs it as sh3-pc.app and smoke-tests it on a macOS
-# runner because that is the only way to compile and run it from a machine that is not a Mac. The game's own code is
-# not here (it is recompiled from your sh3.exe), so this is the launcher only. The zip is attached to the release by
-# hand or by a release workflow.
+# runner (macos-latest: GitHub retires the versioned macOS runners over time) because that is the only way to compile
+# and run it from a machine that is not a Mac. The game's own code is not here (it is recompiled from your sh3.exe),
+# so this is the launcher only. The zip is attached to the release by hand or by a release workflow.
 name: macOS app
 
 on:
@@ -12,7 +12,7 @@ on:
 
 jobs:
   macos:
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
