@@ -5,7 +5,7 @@ you need your own copy of Silent Hill 3 for PC.
 
 ## This port
 
-**phoenixd123** (@phoenixdobsonyc on Instagram) — PC (Windows) platform layer, the mod system and HD texture
+**phoenixd123** — PC (Windows) platform layer, the mod system and HD texture
 packs, the launcher's credits screen, and the bug fixes listed in [BUGS.md](BUGS.md).
 
 The name on the credits screen comes from the build: `cmake -DPORT_AUTHOR="Your Name"` (it defaults to

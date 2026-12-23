@@ -316,8 +316,8 @@ The release has the Windows launcher zip, the Linux launcher AppImage and its `.
 
 ## 1.16.1 - the Discord, in the credits and on the page
 
-- **The credits roll names the Discord**, `discord.gg/Wae7g6Tffn`, after the Instagram line. It is one line in the
-  roll, not a screen of its own, and the menu keeps its single dim line under the title.
+- **The credits roll names the Discord**, `discord.gg/Wae7g6Tffn`. It is one line in the roll, not a screen of
+  its own, and the menu keeps its single dim line under the title.
 - **The repository page has a Discord badge** under the version, and the repository's description and topics say
   what it is, so the page answers "where do I ask" without a paragraph in the readme.
 - **The release has a launcher AppImage**: `sh3-pc-1.16.1-x86_64.AppImage`, built on Ubuntu by
@@ -790,8 +790,7 @@ The release has the Windows launcher zip, the Linux launcher AppImage and its `.
 The port is feature-complete for what it set out to be: a Windows build of the recompiled game with mods, HD
 texture packs and one-command settings. 1.0.0 is 0.1.0 with the naming settled and the documentation finished.
 
-- **One name.** The port is credited as `phoenixd123` in the launcher, the splash, the README and the repo URLs;
-  the Instagram handle stays `@phoenixdobsonyc`.
+- **One name.** The port is credited as `phoenixd123` in the launcher, the splash, the README and the repo URLs.
 - **Screenshots** of the launcher and the credits screen in the README, taken from a build of this tree.
 - **`LICENSE`** is MIT, with the third-party licences spelled out in [CREDITS.md](CREDITS.md).
 

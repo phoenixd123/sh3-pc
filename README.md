@@ -884,10 +884,9 @@ Switch too (`log=1`). `tools/fuzz.py` checks the lifter's instruction semantics 
 
 ## Credits
 
-The full list is [CREDITS.md](CREDITS.md). This port is by **phoenixd123** (@phoenixdobsonyc on Instagram); it
-started from **sh3-nx by cutarev**, and
-the rest of what it stands on — xboxrecomp, sh2-nx, ThirteenAG's widescreen fix, stb, devkitPro, SDL2, Mesa — is
-credited there.
+The full list is [CREDITS.md](CREDITS.md). This port is by **phoenixd123**; it started from **sh3-nx by cutarev**,
+and the rest of what it stands on — xboxrecomp, sh2-nx, ThirteenAG's widescreen fix, stb, devkitPro, SDL2, Mesa —
+is credited there.
 
 - **Konami and Team Silent**: creators of Silent Hill 3. This is an unofficial, fan-made port with no affiliation.
 - **[WidescreenFixesPack](https://github.com/ThirteenAG/WidescreenFixesPack)** by ThirteenAG (MIT): the widescreen
