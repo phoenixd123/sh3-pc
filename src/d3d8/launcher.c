@@ -40,9 +40,10 @@ static int under_launcher(void) {
             ".globl " #name "_bmp_end\n" #name "_bmp_end:\n.text"); \
     extern const uint8_t name##_bmp[], name##_bmp_end[];
 #elif defined(__APPLE__)
+/* Mach-O puts an underscore before every C symbol name, and inline asm is the assembler's: the labels carry it. */
 #define ASSET(name, path) \
-    __asm__(".section __TEXT,__const\n.balign 16\n.globl " #name "_bmp\n" #name "_bmp:\n.incbin \"" SRC_DIR "/" path "\"\n" \
-            ".globl " #name "_bmp_end\n" #name "_bmp_end:"); \
+    __asm__(".section __TEXT,__const\n.balign 16\n.globl _" #name "_bmp\n_" #name "_bmp:\n.incbin \"" SRC_DIR "/" path "\"\n" \
+            ".globl _" #name "_bmp_end\n_" #name "_bmp_end:"); \
     extern const uint8_t name##_bmp[], name##_bmp_end[];
 #else
 #define ASSET(name, path) \
