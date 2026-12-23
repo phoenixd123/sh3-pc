@@ -28,6 +28,7 @@ stub_game() {
 # run <log> <seconds> <command...>: runs the command and ends it after <seconds>; always returns 0. last_status is
 # the status the command ended with (137 when the time ran out and the test stopped it).
 last_status=0
+sample_this=0
 run() {
     local log=$1 secs=$2
     shift 2
@@ -36,6 +37,10 @@ run() {
     while kill -0 "$pid" 2>/dev/null && [ "$i" -lt "$n" ]; do
         sleep 0.2
         i=$((i + 1))
+        if [ "$sample_this" = 1 ] && [ "$i" = 10 ] && kill -0 "$pid" 2>/dev/null; then
+            ps -o pid,stat,command -p "$pid" > "$log.ps" 2>&1
+            if command -v sample >/dev/null 2>&1; then sample "$pid" 1 -file "$log.sample" >/dev/null 2>&1 || true; fi
+        fi
     done
     kill -9 "$pid" 2>/dev/null
     wait "$pid" 2>/dev/null
@@ -134,8 +139,10 @@ if [ -x "$APP/Contents/MacOS/sh3-pc" ] && [ -f "$APP/Contents/Frameworks/libSDL2
     codesign --verify --strict "$W/apps/sh3-pc.app" 2>/dev/null || { bad "app bundle: codesign --verify failed"; app_bad=1; }
     stub_game "$W/apps/Silent Hill 3"
     mkdir -p "$W/data2"
+    sample_this=1
     run "$W/s7.log" 6 env HOME="$W/home" SH3_HOME="$W/data2" SDL_AUDIODRIVER=dummy PATH="$W/empty" \
         "$W/apps/sh3-pc.app/Contents/MacOS/sh3-pc"
+    sample_this=0
     if ! grep -q "launcher: found the game folder at $W/apps/Silent Hill 3" "$W/s7.log"; then
         bad "app bundle: a game folder beside sh3-pc.app was not found (exit $last_status: $(tail3 "$W/s7.log"))"
         app_bad=1
@@ -147,6 +154,9 @@ if [ -x "$APP/Contents/MacOS/sh3-pc" ] && [ -f "$APP/Contents/Frameworks/libSDL2
     if [ "$app_bad" != 0 ]; then
         echo "note: the app run ended with status $last_status; its log:"
         sed 's/^/    /' "$W/s7.log" 2>/dev/null | head -n 80
+        echo "note: the app process 2 s in:"
+        sed 's/^/    /' "$W/s7.log.ps" 2>/dev/null
+        sed 's/^/    /' "$W/s7.log.sample" 2>/dev/null | head -n 90
         otool -L "$W/apps/sh3-pc.app/Contents/MacOS/sh3-pc" 2>&1 | sed 's/^/    /'
         otool -l "$W/apps/sh3-pc.app/Contents/MacOS/sh3-pc" 2>&1 | grep -A2 LC_RPATH | sed 's/^/    /'
         codesign -dv "$W/apps/sh3-pc.app" 2>&1 | sed 's/^/    /'
@@ -156,7 +166,8 @@ else
 fi
 
 # 8. Play through Wine (launcher-only build): a stand-in wine. Only on a display where the window and its OpenGL
-# context open (the first run's log then has the soundtrack loader's line).
+# context open (the first run's log then has the soundtrack loader's line). Two Returns: the first clears the splash
+# screen's "Press Enter or A", the second picks Play.
 if grep -q "launcher: no menu sounds in sd.afs" "$W/s1.log"; then
     cat > "$W/bin/wine" <<'SH'
 #!/bin/sh
@@ -168,7 +179,7 @@ SH
     printf '1' > "$W/data/port-credits"
     rm -f "$W/data/sh3-pc.ini"
     run "$W/s8.log" 20 env HOME="$W/home" SH3_HOME="$W/data" SDL_AUDIODRIVER=dummy PATH="$W/bin" \
-        SH3_LAUNCHER=1 SH3_KEYS="8:Return" "$BIN" --game "$W/playgame"
+        SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" "$BIN" --game "$W/playgame"
     grep -q "launcher: starting the copy's own $W/playgame/sh3.exe with $W/bin/wine" "$W/s8.log" ||
         bad "Play: Wine was not started with the copy's sh3.exe ($(tail3 "$W/s8.log"))"
     grep -q "wine-stub: .*$W/playgame/sh3.exe" "$W/s8.log" ||
