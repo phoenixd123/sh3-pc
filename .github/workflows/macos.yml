@@ -1,0 +1,39 @@
+# Builds the macOS launcher (no game code: -DLAUNCHER_ONLY=ON), packs it as sh3-pc.app and smoke-tests it on a macOS
+# runner because that is the only way to compile and run it from a machine that is not a Mac. The game's own code is
+# not here (it is recompiled from your sh3.exe), so this is the launcher only. The zip is attached to the release by
+# hand or by a release workflow.
+name: macOS app
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: SDL2 and CMake
+        run: brew install sdl2 cmake
+
+      - name: Build the launcher (no game code)
+        run: |
+          bash tools/build-macos.sh
+          file build/macos/sh3
+
+      - name: Pack sh3-pc.app
+        run: |
+          bash tools/make-macos-app.sh
+          ls -l dist/*.zip
+
+      - name: "Smoke test: the folder dialog, saved folders, the app bundle and Play through Wine"
+        run: bash tests/macos_smoke.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-app
+          path: dist/*macOS*.zip
+          if-no-files-found: error
