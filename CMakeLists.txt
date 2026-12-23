@@ -9,9 +9,16 @@ endif()
 set(PORT_AUTHOR "phoenixd123" CACHE STRING "Name shown in the launcher's credits")
 set(PORT_NAME "SH3-PC" CACHE STRING "Title shown in the launcher")
 # The version the updater compares GitHub's newest release with.
-set(PORT_VERSION "1.18.3" CACHE STRING "Version the launcher reports and updates from")
+set(PORT_VERSION "1.19.0" CACHE STRING "Version the launcher reports and updates from")
 
+# Building the launcher without the recompiled game code: the release's launcher-only build, and the only build
+# macOS can run (the game's renderer would need OpenGL 4.3; macOS offers 4.1). tools/regen.sh fills
+# src/recomp/gen; this option ignores it.
+option(LAUNCHER_ONLY "Build the launcher only, without the recompiled game code" OFF)
 file(GLOB GEN CONFIGURE_DEPENDS src/recomp/gen/*.c)
+if(LAUNCHER_ONLY)
+  set(GEN "")
+endif()
 file(GLOB RT CONFIGURE_DEPENDS src/runtime/*.c src/win32/*.c src/d3d8/*.c src/game/*.c src/mods/*.c)
 # miniz: the built-in zip reader (imports on the Deck, and the updater's unpacking).
 file(GLOB MINIZ CONFIGURE_DEPENDS third_party/miniz/*.c)
@@ -23,7 +30,11 @@ set(LAUNCHER_STUBS "")
 if(NOT GEN)
   # No recompiled game code: the launcher-only build, which is what the release is and what CI can build without a
   # copy of the game. Play then starts nothing and says so.
-  message(STATUS "src/recomp/gen is empty: building the launcher only (run tools/regen.sh for the port itself)")
+  if(LAUNCHER_ONLY)
+    message(STATUS "LAUNCHER_ONLY is on: building the launcher only, without the game's recompiled code")
+  else()
+    message(STATUS "src/recomp/gen is empty: building the launcher only (run tools/regen.sh for the port itself)")
+  endif()
   # src/game/sh3.c replaces game functions by address and calls their lifted originals: both are in gen.
   list(REMOVE_ITEM RT ${CMAKE_CURRENT_SOURCE_DIR}/src/game/sh3.c)
   set(LAUNCHER_STUBS src/launcher_stubs.c)
@@ -64,6 +75,23 @@ elseif(WIN32)
   target_compile_options(sh3 PRIVATE -Wno-macro-redefined)
   target_link_libraries(sh3 PRIVATE SDL2::SDL2 m user32 gdi32 winmm imm32 ole32 oleaut32 version uuid advapi32
                         setupapi shell32 comdlg32 dinput8 winhttp)
+elseif(APPLE)
+  # macOS: Homebrew's SDL2 (brew install sdl2), with the system's OpenGL loaded at run time through SDL
+  # (src/d3d8/gl.c). tools/make-macos-app.sh puts the SDL2 dylib in sh3-pc.app/Contents/Frameworks, so the rpath
+  # looks there first. macOS has OpenGL 4.1 core at most: the launcher runs on it, the game's recompiled renderer
+  # (4.3+) does not.
+  list(APPEND CMAKE_PREFIX_PATH /opt/homebrew /opt/homebrew/opt/sdl2 /usr/local /usr/local/opt/sdl2)
+  find_package(SDL2 CONFIG REQUIRED)
+  target_link_libraries(sh3 PRIVATE SDL2::SDL2 m pthread)
+  target_link_options(sh3 PRIVATE "-Wl,-rpath,@executable_path/../Frameworks")
+  # SDL2::SDL2 adds include/SDL2 to the search path (so sources can say <SDL.h>); this tree says <SDL2/SDL.h>.
+  get_target_property(SDL2_INCLUDES SDL2::SDL2 INTERFACE_INCLUDE_DIRECTORIES)
+  foreach(d IN LISTS SDL2_INCLUDES)
+    if(IS_DIRECTORY "${d}")
+      get_filename_component(sdl2_parent "${d}" DIRECTORY)
+      target_include_directories(sh3 PRIVATE "${sdl2_parent}")
+    endif()
+  endforeach()
 else()
   # GL is loaded at run time through SDL (src/d3d8/gl.c), so nothing links libGL.
   find_package(SDL2 REQUIRED)

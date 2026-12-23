@@ -62,10 +62,13 @@ extern char rt_game_dir[512];        /* folder with sh3.exe and data/ */
  * rt_set_game_dir then moves the port there and remembers it in sh3-pc.ini. */
 const char *rt_game_path(const char *path, char *dir, size_t n);
 int rt_set_game_dir(const char *dir);  /* 1 when the port now runs from that folder */
+/* The folder the launcher keeps its own files in (sh3-pc.ini, the credits marker): beside its own executable, as on
+ * Windows and Linux, except on macOS where it is ~/Library/Application Support/sh3-pc (SH3_HOME names it instead). */
+int rt_config_dir(char *out, size_t n);
 void rt_say(const char *text);         /* the log, and a message box when there is one */
 #ifndef __SWITCH__
 /* The Options > Game folder picker: the shell's folder dialog on Windows; zenity, kdialog, yad, qarma or
- * matedialog on Linux. */
+ * matedialog on Linux; osascript (the system's own folder dialog) on macOS. */
 int rt_pick_game_folder(const char *start, char *out, size_t n);
 #endif
 #ifdef _WIN32

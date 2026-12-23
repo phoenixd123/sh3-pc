@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.19.0 - macOS: the launcher runs on Apple Silicon
+
+- **macOS launcher**: the launcher builds on a Mac with Homebrew's SDL2 (`tools/build-macos.sh`), and
+  `tools/make-macos-app.sh` packs it into `sh3-pc.app` with SDL2's dylib in `Contents/Frameworks`, an `Info.plist`
+  and an ad-hoc signature, zipped as `sh3-pc-1.19.0-macOS-arm64.zip`. It is the launcher only, like the other
+  release files: the game's code is recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3
+  (`glClipControl`, GLSL 4.30) while macOS offers 4.1 core, so a build from your own copy is not supported on
+  macOS. **Play** starts the copy's own `sh3.exe` through Wine instead.
+- **The launcher runs on OpenGL 4.1 core**: `glClipControl` (OpenGL 4.5) is now the one GL entry point allowed
+  to be missing when the functions are loaded; the macOS attempt list is 4.1, 3.3 and 3.2 core, which is all the
+  launcher's blit needs. Other platforms still ask for 4.3+ core, and CreateDevice logs `GL: no glClipControl`
+  instead of calling a missing pointer.
+- **The game folder on macOS**: the system's own folder dialog (osascript `choose folder`) picks it, with the
+  last folder as the start location and the trailing slash AppleScript prints removed; a warning line before the
+  answer no longer hides it. A game folder beside `sh3-pc.app`, or in `~/Downloads`, `~/Desktop`, `~/Documents`,
+  `~/Games` or Wine's folder when no dialog can open, is found without asking; `--game`, a folder argument and
+  `SH3_DIR` answer up front; a wrapper folder and `SH3.EXE` / `DATA` in upper case are accepted, and a refused
+  folder says whether `sh3.exe`, `data/` or both are missing. CrossOver and Whisky bottles are searched like
+  Steam's Proton prefixes are on Linux.
+- **The launcher's own files on macOS**: `sh3-pc.ini` (the remembered game folder) and the credits marker live
+  in `~/Library/Application Support/sh3-pc`, made when missing and moved by `SH3_HOME`; a `.app` is moved around
+  as one file and is no place for settings.
+- **Play on macOS** writes the game's install entries with the Wine it finds (`wine`, `wine64` or `wine-stable`
+  on `PATH`, or the Wine Stable, Wine Devel and Wine Staging application bundles in `/Applications` or
+  `~/Applications`), then starts `sh3.exe` from the game folder; with no Wine it says so on screen.
+- **macOS platform layer**: the port's own folder comes from `_NSGetExecutablePath` (macOS has no
+  `/proc/self/exe`), the function bridges register from a constructor list because Mach-O has no
+  `__start_/__stop_` section symbols (Windows already did this), the arena falls back to `MAP_ANON` and no
+  `MAP_NORESERVE`, and `rt_open_url` opens links with `open`.
+- **macOS CI**: `.github/workflows/macos.yml` builds, packs and smoke-tests the app on a macOS runner with
+  `tests/macos_smoke.sh`: the folder dialog (a stand-in `osascript` that prints a warning line and a trailing
+  slash), the saved folder, the search in `~/Downloads`, a refused folder, a wrapper folder, the app bundle beside
+  a game folder, and **Play** through a stand-in Wine.
+- **Android is not supported**: nothing is shipped for it. The renderer is desktop OpenGL 4.3/GLSL 4.30 and
+  Android has OpenGL ES only; the launcher's menus take a keyboard or gamepad and there is no touch input; and
+  the game's code has to be recompiled on a PC from your own `sh3.exe`. An Android port needs an OpenGL ES
+  renderer, touch controls and shared-storage access first.
+
 ## 1.18.3 - Linux: the picked folder is accepted, and the picker runs on the system's libraries
 
 - **Linux: the folder picker runs on the system's own libraries**: `AppRun` puts the bundled SDL2 and its helper

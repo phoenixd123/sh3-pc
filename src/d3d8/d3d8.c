@@ -142,16 +142,27 @@ static void device_reset(uint32_t pp);
 void gl_context_open(void) {
     static SDL_GLContext ctx;
     if (ctx) return;
-    /* 4.5 core has glClipControl; older contexts are tried so the log says what the driver offers. */
+    /* 4.5 core has glClipControl; older contexts are tried so the log says what the driver offers. macOS offers
+     * 4.1 core at most: the launcher's blit needs 3.2, while the game's renderer (GLSL 4.30, glClipControl) needs
+     * 4.3 and is not supported there. */
+#ifdef __APPLE__
+    static const int versions[][2] = {{4, 1}, {3, 3}, {3, 2}};
+#else
     static const int versions[][2] = {{4, 6}, {4, 5}, {4, 3}};
-    for (int i = 0; i < 3 && !ctx; i++) {
+#endif
+    for (int i = 0; i < (int)(sizeof versions / sizeof *versions) && !ctx; i++) {
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, versions[i][0]);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, versions[i][1]);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         ctx = SDL_GL_CreateContext(rt_window);
         if (!ctx) rt_log("GL %d.%d core: %s", versions[i][0], versions[i][1], SDL_GetError());
     }
-    if (!ctx) rt_fatal("no OpenGL 4.3+ core context: %s", SDL_GetError());
+    if (!ctx)
+#ifdef __APPLE__
+        rt_fatal("no OpenGL 3.2+ core context: %s", SDL_GetError());
+#else
+        rt_fatal("no OpenGL 4.3+ core context: %s", SDL_GetError());
+#endif
     SDL_GL_SetSwapInterval(rt_vsync ? 1 : 0);
     gl_load();
 }
@@ -174,7 +185,10 @@ METHOD(d3d_CreateDevice, 7) {
         for (GLint i = 0; i < n_ext; i++)
             if (!strcmp((const char *)glGetStringi(GL_EXTENSIONS, i), "GL_ARB_clip_control")) clip_control = 1;
         if (!clip_control) rt_log("GL: no ARB_clip_control, the image will be upside down");
-        glClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);  /* D3D's y-down rows and [0,1] depth */
+        if (glClipControl)
+            glClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);  /* D3D's y-down rows and [0,1] depth */
+        else
+            rt_log("GL: no glClipControl (OpenGL 4.5): the game's renderer cannot run in this context");
         dev = calloc(1, sizeof *dev);
         dev->obj = com_new(device_vtable(), 16);
         res_init_vtables();

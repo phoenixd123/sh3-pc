@@ -15,6 +15,9 @@
 #include <unistd.h>
 #endif
 #include "host.h"
+#ifdef __APPLE__
+#include <mach-o/dyld.h>  /* _NSGetExecutablePath: macOS has no /proc/self/exe */
+#endif
 #ifdef __SWITCH__
 #include <switch.h>
 #include <netinet/in.h>  /* __nxlink_host */
@@ -436,8 +439,8 @@ void recomp_cpuid(void) {
 /* ---- loading sh3.exe at its own addresses ---- */
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-#if defined(_WIN32)
-/* Filled by the bridges' constructors (BRIDGE_REG in rt.h): PE-COFF has no __start_/__stop_ for a section. */
+#if defined(_WIN32) || defined(__APPLE__)
+/* Filled by the bridges' constructors (BRIDGE_REG in rt.h): PE-COFF and Mach-O have no __start_/__stop_. */
 #define MAX_BRIDGES 4096
 static Bridge bridges[MAX_BRIDGES];
 static int n_bridges;
@@ -747,6 +750,12 @@ static int port_dir(char *out, size_t n) {
 #ifdef _WIN32
     if (!GetModuleFileNameA(NULL, out, (DWORD)n) || !*out) return 0;
     char *slash = strrchr(out, '\\');
+#elif defined(__APPLE__)
+    uint32_t sz = (uint32_t)n;
+    if (_NSGetExecutablePath(out, &sz) || !*out) return 0;
+    char real[4096];  /* the raw path can carry .. and links; the real one names the .app bundle */
+    if (realpath(out, real)) snprintf(out, n, "%s", real);
+    char *slash = strrchr(out, '/');
 #elif !defined(__SWITCH__)
     ssize_t k = readlink("/proc/self/exe", out, n - 1);
     if (k <= 0 || (size_t)k >= n - 1) return 0;
@@ -761,6 +770,25 @@ static int port_dir(char *out, size_t n) {
     return 1;
 }
 
+/* The folder the launcher keeps its own files in: beside its own executable as on Windows and Linux, except on
+ * macOS, where sh3-pc.app is moved around as one file and is no place for settings: there it is
+ * ~/Library/Application Support/sh3-pc, made when missing. SH3_HOME names the folder instead. */
+int rt_config_dir(char *out, size_t n) {
+#if defined(__APPLE__)
+    const char *home = getenv("SH3_HOME");
+    if (home && *home) {
+        if (snprintf(out, n, "%s", home) >= (int)n) return 0;
+    } else {
+        home = getenv("HOME");
+        if (!home || !*home || snprintf(out, n, "%s/Library/Application Support/sh3-pc", home) >= (int)n) return 0;
+    }
+    if (!is_folder(out)) mkdir(out, 0755);  /* the folder above it (Application Support) always exists */
+    return 1;
+#else
+    return port_dir(out, n);
+#endif
+}
+
 static int config_path(char *out, size_t n) {
     const char *data = getenv("RECOMPLAUNCHER_DATA");  /* RecompLauncher: all this launcher writes goes in its data folder */
     char dir[512];
@@ -769,7 +797,7 @@ static int config_path(char *out, size_t n) {
         snprintf(out, n, "%s/%s", data, GAME_CONFIG);
         return 1;
     }
-    if (!port_dir(dir, sizeof dir) || strlen(dir) + sizeof GAME_CONFIG + 2 >= n) return 0;
+    if (!rt_config_dir(dir, sizeof dir) || strlen(dir) + sizeof GAME_CONFIG + 2 >= n) return 0;
     snprintf(out, n, "%s/%s", dir, GAME_CONFIG);
     return 1;
 }
@@ -1237,6 +1265,8 @@ static void picker_line(char *s, size_t n) {
         memmove(s, s + 1, l - 1);
         s[l - 2] = 0;
     }
+    l = strlen(s);
+    while (l > 1 && s[l - 1] == '/') s[--l] = 0;  /* a trailing slash: POSIX path of ... in AppleScript prints one */
     if (!strncasecmp(s, "file://", 7)) {
         char *q = s + 7;
         while (*q && *q != '/') q++;  /* file://host/path: the path starts at the first slash */
@@ -1295,9 +1325,14 @@ static int run_chooser(char *const argv[], char *out, size_t n) {
     return got;
 }
 
-/* The folder dialogs a Linux desktop may have: zenity (GNOME, Xfce, Cinnamon and most others), kdialog (KDE),
- * yad, and qarma and matedialog, which take zenity's options. */
+/* The folder dialogs of the system: on Linux a desktop may have zenity (GNOME, Xfce, Cinnamon and most others),
+ * kdialog (KDE), yad, and qarma and matedialog, which take zenity's options; macOS has osascript, which runs the
+ * system's own folder dialog. */
+#ifdef __APPLE__
+static const char *const picker_tools[] = {"osascript"};
+#else
 static const char *const picker_tools[] = {"zenity", "kdialog", "yad", "qarma", "matedialog"};
+#endif
 
 static int have_picker(void) {
     char exe[1024];
@@ -1306,20 +1341,44 @@ static int have_picker(void) {
     return 0;
 }
 
-/* Linux has no folder dialog of its own here: the desktop's picker is a program that prints the chosen folder on
- * stdout. None installed: no dialog, and the caller looks in the usual places or says how to give the folder. */
+/* A picker is a program that prints the chosen folder on stdout: the desktop's dialog on Linux, or osascript
+ * (AppleScript, which runs the system's folder dialog) on macOS. None installed: no dialog, and the caller looks in
+ * the usual places or says how to give the folder. */
+#ifdef __APPLE__
+/* choose folder: osascript prints the folder as a POSIX path (with a trailing slash), nothing when cancelled. The
+ * folder the dialog opens at is passed as an argument, so a path with quotes or backslashes needs no escaping. */
+#define APPLE_CHOOSE_SCRIPT                                                                                         \
+    "on run argv\n"                                                                                                 \
+    "  set p to \"Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/\"\n"                         \
+    "  if (count of argv) > 0 then\n"                                                                               \
+    "    set f to choose folder with prompt p default location (POSIX file (item 1 of argv))\n"                    \
+    "  else\n"                                                                                                      \
+    "    set f to choose folder with prompt p\n"                                                                    \
+    "  end if\n"                                                                                                    \
+    "  return POSIX path of f\n"                                                                                    \
+    "end run"
+#endif
 int rt_pick_game_folder(const char *start, char *out, size_t n) {
     static const char *const title = "Where is Silent Hill 3? Pick the folder that holds sh3.exe and data/";
     const char *at = start && *start ? start : getenv("HOME");
     char exe[1024], pick[760];
     if (!out || n < 2) return 0;
     out[0] = 0;
+#ifdef __APPLE__
+    (void)title;
+    (void)pick;
+#endif
     for (size_t i = 0; i < sizeof picker_tools / sizeof *picker_tools; i++) {
         const char *tool = picker_tools[i];
         if (!in_path(tool, exe, sizeof exe)) continue;
         char *argv[10];
         int a = 0;
         argv[a++] = exe;
+#ifdef __APPLE__
+        argv[a++] = (char *)"-e";
+        argv[a++] = (char *)APPLE_CHOOSE_SCRIPT;
+        if (at && *at && is_folder(at)) argv[a++] = (char *)at;  /* default location: an existing folder only */
+#else
         if (!strcmp(tool, "yad")) {
             argv[a++] = (char *)"--file";
             argv[a++] = (char *)"--directory";
@@ -1339,6 +1398,7 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
                 argv[a++] = pick;
             }
         }
+#endif
         argv[a] = NULL;
         if (run_chooser(argv, out, n)) {
             rt_log("launcher: picked %s (with %s)", out, tool);
@@ -1346,19 +1406,38 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
         }
         out[0] = 0;
     }
+#ifdef __APPLE__
+    rt_log("launcher: no folder dialog: osascript is missing");
+#else
     rt_log("launcher: no folder dialog: zenity, kdialog, yad, qarma and matedialog are all missing");
+#endif
     return 0;
 }
 
-/* Where the game may be without a dialog. Beside the AppImage (AppRun passes its folder in SH3_APPIMAGE_DIR) and
- * where it was started from (SH3_LAUNCH_DIR), up to four folders down. wide adds the usual download and game
- * folders and the folder the 2003 installer makes under Wine, Steam's Proton (and Lutris's own Wine prefixes).
- * Only a folder that holds sh3.exe and data/ counts: 1 and the folder in out when found. */
+/* Where the game may be without a dialog. Beside the AppImage (AppRun passes its folder in SH3_APPIMAGE_DIR),
+ * where it was started from (SH3_LAUNCH_DIR) and on macOS beside sh3-pc.app, up to four folders down. wide adds
+ * the usual download and game folders and the folder the 2003 installer makes under Wine, Steam's Proton (and
+ * Lutris's own Wine prefixes; on macOS CrossOver's and Whisky's bottles). Only a folder that holds sh3.exe and
+ * data/ counts: 1 and the folder in out when found. */
 static int auto_game_dir(char *out, size_t n, int wide) {
     char p[900];
     const char *appdir = getenv("SH3_APPIMAGE_DIR"), *launch = getenv("SH3_LAUNCH_DIR"), *home = getenv("HOME");
     if (appdir && *appdir && find_game_below(appdir, 4, out, n)) return 1;
     if (launch && *launch && find_game_below(launch, 4, out, n)) return 1;
+#ifdef __APPLE__
+    /* Beside the .app: a game folder unpacked next to sh3-pc.app is found as the AppImage's is beside it. port_dir
+     * is .../sh3-pc.app/Contents/MacOS, so the folder that holds the .app is three levels up. */
+    if (port_dir(p, sizeof p)) {
+        char *s = strstr(p, ".app/Contents/MacOS");
+        if (s && !s[19]) {
+            *s = 0;
+            if ((s = strrchr(p, '/')) != NULL) {
+                *s = 0;
+                if (find_game_below(p, 4, out, n)) return 1;
+            }
+        }
+    }
+#endif
     if (!wide || !home || !*home) return 0;
     static const char *const under_home[] = {"Downloads", "Desktop", "Documents", "Games"};
     for (size_t i = 0; i < sizeof under_home / sizeof *under_home; i++) {
@@ -1374,12 +1453,21 @@ static int auto_game_dir(char *out, size_t n, int wide) {
         if (snprintf(p, sizeof p, wine[i], home) < (int)sizeof p && find_game_below(p, 2, out, n)) return 1;
     }
     static const char *const prefixes[] = {
+#ifdef __APPLE__
+        /* CrossOver bottles and Whisky bottles; Wine's own ~/.wine is in wine[] above. */
+        "%s/Library/Application Support/CrossOver/Bottles/*/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
+        "%s/Library/Application Support/CrossOver/Bottles/*/drive_c/Program Files/KONAMI/SILENT HILL 3",
+        "%s/Library/Application Support/CrossOver/Bottles/*/drive_c/KONAMI/SILENT HILL 3",
+        "%s/Library/Containers/com.isaacmarovitz.Whisky/Data/Library/Application Support/com.isaacmarovitz.Whisky/Bottles/*/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
+        "%s/Library/Containers/com.isaacmarovitz.Whisky/Data/Library/Application Support/com.isaacmarovitz.Whisky/Bottles/*/drive_c/Program Files/KONAMI/SILENT HILL 3",
+#else
         "%s/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
         "%s/.local/share/Steam/steamapps/compatdata/*/pfx/drive_c/Program Files/KONAMI/SILENT HILL 3",
         "%s/.steam/steam/steamapps/compatdata/*/pfx/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
         "%s/.steam/steam/steamapps/compatdata/*/pfx/drive_c/Program Files/KONAMI/SILENT HILL 3",
         "%s/Games/*/drive_c/Program Files (x86)/KONAMI/SILENT HILL 3",
         "%s/Games/*/drive_c/Program Files/KONAMI/SILENT HILL 3",
+#endif
     };
     for (size_t i = 0; i < sizeof prefixes / sizeof *prefixes; i++) {
         glob_t g;
@@ -1396,6 +1484,7 @@ static int auto_game_dir(char *out, size_t n, int wide) {
     return 0;
 }
 
+#ifndef __APPLE__
 /* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. */
 static int find_proton(char *out, size_t n) {
     static const char *const pats[] = {
@@ -1424,6 +1513,32 @@ static int find_proton(char *out, size_t n) {
     }
     return 0;
 }
+#endif /* !__APPLE__ */
+
+#ifdef __APPLE__
+/* Wine on macOS: on PATH, or in the application bundles the WineHQ casks install (Wine Stable, Wine Devel, Wine
+ * Staging), in /Applications or in the user's own ~/Applications. */
+static int apple_wine(char *out, size_t n) {
+    if (in_path("wine", out, n) || in_path("wine64", out, n) || in_path("wine-stable", out, n)) return 1;
+    static const char *const apps[] = {"Wine Stable.app", "Wine Devel.app", "Wine Staging.app"};
+    const char *home = getenv("HOME");
+    for (int where = 0; where < 2; where++) {
+        char root[900], p[1200];
+        if (where == 0) snprintf(root, sizeof root, "/Applications");
+        else if (home && *home) snprintf(root, sizeof root, "%s/Applications", home);
+        else continue;
+        for (size_t a = 0; a < sizeof apps / sizeof *apps; a++)
+            for (int w = 0; w < 2; w++) {
+                snprintf(p, sizeof p, "%s/%s/Contents/Resources/wine/bin/%s", root, apps[a], w ? "wine64" : "wine");
+                if (is_file(p) && access(p, X_OK) == 0) {
+                    snprintf(out, n, "%s", p);
+                    return 1;
+                }
+            }
+    }
+    return 0;
+}
+#endif
 
 /* The registry entries the 2003 sh3.exe reads to find its folder, written with the runner's own reg.exe. */
 static void write_wine_registry(const char *runner, int proton, const char *dir) {
@@ -1766,6 +1881,33 @@ int rt_run_original(void) {
     CloseHandle(pi.hProcess);
     saves_sync(0);
     return 1;
+#elif defined(__APPLE__)
+    /* macOS: the copy's own sh3.exe is a Windows program, so it runs through Wine when one is installed. None:
+     * say so on screen and start nothing. (Steam's Proton is Linux only.) */
+    char exe[700], runner[700], text[1400];
+    if (!rt_game_dir[0]) {
+        rt_say("There is no game folder yet.\n\nIn Options, pick Game folder for the folder that holds sh3.exe and "
+               "data/. Or start the port with that folder as its argument, or set SH3_DIR.");
+        return 0;
+    }
+    if (!game_exe_path(rt_game_dir, exe, sizeof exe)) {
+        snprintf(text, sizeof text, "There is no sh3.exe in\n\n%s", rt_game_dir);
+        rt_say(text);
+        return 0;
+    }
+    if (apple_wine(runner, sizeof runner)) {
+        write_wine_registry(runner, 0, rt_game_dir);
+        char *argv[] = {runner, exe, NULL};
+        rt_log("launcher: starting the copy's own %s with %s", exe, runner);
+        rt_window_hide();
+        saves_sync(1);
+        run_wait(argv, rt_game_dir);
+        saves_sync(0);
+        return 1;
+    }
+    rt_say("Silent Hill 3 needs Wine to start the copy's own sh3.exe on macOS.\n\n"
+           "Install Wine (for example: brew install --cask wine-stable), then press Play again.");
+    return 0;
 #elif !defined(__SWITCH__)
     /* Linux: the copy's own sh3.exe is a Windows program, so it runs through Wine when one is installed, or
      * through Steam's Proton when it is not. Neither: say so on screen and start nothing. */
@@ -2373,6 +2515,16 @@ int rt_check_copy(const char *path, char *dir, size_t n, char *msg, size_t mn) {
 void rt_open_url(const char *url) {
 #ifdef _WIN32
     ShellExecuteA(NULL, "open", url, NULL, NULL, SW_SHOWNORMAL);
+#elif defined(__APPLE__)
+    pid_t p = fork();  /* `open <url>`: the default browser, as a double-click would */
+    if (p == 0) {
+        execl("/usr/bin/open", "open", url, (char *)NULL);
+        _exit(127);
+    }
+    if (p > 0) {
+        int st;
+        while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
+    }
 #else
     (void)url;
 #endif

@@ -236,12 +236,18 @@ void host_crash_handlers(void (*on_crash)(uintptr_t addr)) {
 void host_backtrace(int fd) { (void)fd; }
 
 #else
-/* ======================================================================== Linux */
+/* ======================================================================== Linux and macOS */
 #include <signal.h>
 #include <unistd.h>
 #include <errno.h>
 #include <sys/mman.h>
 #include <execinfo.h>
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS MAP_ANON  /* macOS spells it MAP_ANON */
+#endif
+#ifndef MAP_NORESERVE
+#define MAP_NORESERVE 0
+#endif
 
 /* SIGUSR2 parks a thread in this handler until host_thread_resume writes a byte to its pipe. A resume
  * may land before the pause it answers (see the Switch side): its byte is already there. */

@@ -282,7 +282,7 @@ static Opt opts[] = {
 #define ROW_MODERNIZED (N_OPTS + 5)  /* Silent Hill 3 Modernized: started, not staged - see rt.h */
 #define ROW_BACK (N_OPTS + 6)
 #elif !defined(__SWITCH__)
-#define ROW_FOLDER N_OPTS  /* Linux: the desktop's folder picker (zenity, kdialog, yad, qarma or matedialog) */
+#define ROW_FOLDER N_OPTS  /* Linux and macOS: the folder picker (zenity, kdialog, yad, qarma, matedialog; osascript) */
 #define ROW_BACK (N_OPTS + 1)
 #else
 #define ROW_BACK N_OPTS
@@ -669,6 +669,15 @@ static FILE *credits_file(const char *mode) {
         FILE *f = fopen(where[i], mode);
         if (f) return f;
     }
+#ifdef __APPLE__
+    /* A .app started from Finder has no writable working folder: the marker goes in the port's own folder. */
+    char own[900];
+    if (rt_config_dir(own, sizeof own)) {
+        snprintf(data_marker, sizeof data_marker, "%s/port-credits", own);
+        FILE *f = fopen(data_marker, mode);
+        if (f) return f;
+    }
+#endif
     return NULL;
 }
 

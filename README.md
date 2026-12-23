@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.18.3</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.19.0</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -21,7 +21,7 @@ src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor
 > game page. Every release carries its `recomplauncher.json`.
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
-Nintendo Switch. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
+Nintendo Switch, plus the launcher for macOS. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
 compiled for the host. The Windows layer the game expects (Direct3D 8, DirectSound, DirectInput, kernel32...) is
 reimplemented on top of SDL2 and OpenGL.
 
@@ -144,6 +144,9 @@ this port's Options fix instead.
 - **Linux**: the port builds for x86-64 with `tools/build-linux.sh`, and `tools/make-appimage.sh` packs it into
   one file ([Linux and AppImage](#linux-and-appimage)); Windows x86-64 has its own page
   ([docs/BUILD-WINDOWS.md](docs/BUILD-WINDOWS.md)).
+- **macOS**: the launcher builds for Apple Silicon with `tools/build-macos.sh`, and `tools/make-macos-app.sh` packs
+  it into `sh3-pc.app` ([macOS](#macos)); **Play** starts the copy's own `sh3.exe` through Wine. The recompiled game
+  itself does not build for macOS: its renderer needs OpenGL 4.3, and macOS offers 4.1.
 - **Mods**: a `mods/` folder next to the game, with loose-file overrides for any file the game reads and **HD
   texture packs** ([MODDING.md](MODDING.md)). No game content ships with them; a pack is built from your own copy
   with `tools/make_hd_pack.py`.
@@ -157,6 +160,10 @@ this port's Options fix instead.
 
 ## What this fork adds to sh3-nx
 
+- **macOS launcher.** The launcher builds on Apple Silicon and runs on OpenGL 4.1 core (the one GL 4.5 call it
+  loads, `glClipControl`, is optional now); the port's own folder comes from `_NSGetExecutablePath`, Mach-O gets the
+  bridge list Windows has, the folder dialog is `osascript` and Play runs the copy's own `sh3.exe` through Wine.
+  See [macOS](#macos).
 - **Windows build.** The recompiled code is portable C, so the Switch's ARM64 build and the PC's x86-64 build run
   the same functions. What was missing was the platform layer: `src/runtime/host.c` now has a Win32 thread, arena,
   crash-handler and backtrace backend, `src/runtime/win_posix.c` supplies the locks, clock and folder listing, and
@@ -501,7 +508,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.18.3-Linux-x64.AppImage and dist/sh3-pc-1.18.3-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.19.0-Linux-x64.AppImage and dist/sh3-pc-1.19.0-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -521,7 +528,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.18.3-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.0-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing.
@@ -531,8 +538,8 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.18.3-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.18.3-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.19.0-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.19.0-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
@@ -540,6 +547,51 @@ own `sh3.exe` through Wine or Proton, or says there is none. CI builds it, unpac
 virtual display (`tests/linux_smoke.sh`: finding the game folder, remembering it, and the same from inside the
 AppImage) with a stub `sh3.exe`; it has not been played, because there is no Linux machine in front of this
 project and no game copy. Say how it went on the Discord.
+
+## macOS
+
+The release page has `sh3-pc-1.19.0-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
+Windows and Linux get - Resolution, Window, Game threads, Widescreen, Filter and Camera, **Game folder**, Mods and
+Credits, with the game's own menu sounds. It is the launcher only, like the other release files: the game's code is
+recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3 (`glClipControl`, GLSL 4.30) where macOS
+offers 4.1 core, so a build from your own copy is not supported on macOS. **Play** starts the copy's own `sh3.exe`
+through Wine instead.
+
+1. Install Wine for macOS (`brew install --cask wine-stable`, or Wine Devel / Wine Staging); a `wine`, `wine64` or
+   `wine-stable` on `PATH` is used too.
+2. Unzip `sh3-pc-1.19.0-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
+   notarized: the first time, right-click the app and choose **Open**, or clear the quarantine flag with
+   `xattr -dr com.apple.quarantine sh3-pc.app`.
+3. Start it: a game folder beside `sh3-pc.app` is found without asking; otherwise the first run asks for the game
+   folder with the system's own folder dialog (`osascript`), checks it (a wrapper folder around the install, and
+   `SH3.EXE` or `DATA` in upper case, are accepted) and remembers it in
+   `~/Library/Application Support/sh3-pc/sh3-pc.ini` (`SH3_HOME` moves the settings folder). A folder argument,
+   `SH3_DIR` or `--game <folder>` answers up front; with no dialog to open, `~/Downloads`, `~/Desktop`,
+   `~/Documents`, `~/Games` and Wine's folder are searched once. **Options > Game folder** asks again; a refused
+   folder says whether `sh3.exe`, `data/` or both are missing.
+4. **Play** writes the game's install entries into Wine (`reg add`) and starts `sh3.exe` from the game folder. With
+   no Wine installed the launcher says so on screen and starts nothing.
+
+To build it on a Mac: `brew install sdl2 cmake`, then
+
+```sh
+bash tools/build-macos.sh          # -> build/macos/sh3 (the launcher; -DLAUNCHER_ONLY=ON, no game code)
+bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.0-macOS-arm64.zip
+```
+
+`tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
+`install_name_tool`, signs the bundle ad-hoc and packs it with `ditto`.
+[.github/workflows/macos.yml](.github/workflows/macos.yml) builds, packs and smoke-tests it on a macOS runner
+(`tests/macos_smoke.sh`: a stand-in `osascript` folder dialog, a saved folder, the search in `~/Downloads`, a
+refused folder, a wrapper folder, the app bundle beside a game folder, and **Play** through a stand-in Wine). It has
+not been tried with the real game or a real Wine on a Mac.
+
+## Android
+
+**Not supported**, and no release has anything for it. Three things stand in the way: the renderer is desktop
+OpenGL 4.3 with GLSL 4.30, and Android has OpenGL ES only; the launcher's menus take a keyboard or a gamepad, with
+no touch input; and the game's code has to be recompiled on a PC from your own `sh3.exe`. An Android port needs an
+OpenGL ES renderer, touch controls and shared-storage access before anything else can run.
 
 ## RecompLauncher
 
@@ -597,7 +649,8 @@ reads `sh3.exe`, applies the
 widescreen patches to it and recompiles it. Windows has its own page: [docs/BUILD-WINDOWS.md](docs/BUILD-WINDOWS.md).
 
 Requirements: Python 3, CMake, Ninja, and for the Switch build podman (or a local devkitPro install with devkitA64,
-libnx, switch-sdl2 and switch-mesa). For the Linux build, the SDL2 development files.
+libnx, switch-sdl2 and switch-mesa). For the Linux build, the SDL2 development files; for the macOS launcher,
+Homebrew's SDL2 and CMake ([macOS](#macos)).
 
 ```sh
 git clone https://github.com/phoenixd123/sh3-pc && cd sh3-pc   # or your fork
@@ -610,6 +663,8 @@ tools/build-switch-local.sh             # the same with a local devkitPro instal
 
 cmake -S . -B build/linux -G Ninja && cmake --build build/linux    # Linux build
 build/linux/sh3 game
+
+bash tools/build-macos.sh               # macOS launcher only -> build/macos/sh3 (see macOS)
 ```
 
 On Windows the same CMake build works with MSYS2's mingw-w64 toolchain and SDL2; the details, and what the
@@ -642,6 +697,10 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
 - `modernized_e2e.sh`: the **Silent Hill 3 Modernized** row end to end, with the same stub standing in for a
   Modernized build in `mods/sh3-modernized/`: fourteen Downs reach the row, Return starts that build from its own
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
+
+- `macos_smoke.sh`: the macOS launcher on a Mac (CI's macOS runner), with a stand-in `osascript` folder dialog, a
+  stand-in Wine and stub game folders: found, picked and remembered game folders, a refused folder, a wrapper
+  folder, the app bundle beside a game folder, and **Play**.
 
 Three environment variables exist for those runs: `SH3_CONFIRM=yes|no` answers every yes/no box without a dialog,
 `SH3_REGISTRY_READY=1` stands in for the machine registry entry (writing it needs an administrator prompt), and
