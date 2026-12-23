@@ -32,11 +32,17 @@ static int under_launcher(void) {
 #define CH 720
 
 /* The images are .incbin'd into .rdata/.rodata. PE-COFF has no .previous to return to the code section, so
- * the Windows form names the sections explicitly; a leading dot is not used there (COFF section names). */
+ * the Windows form names the sections explicitly; a leading dot is not used there (COFF section names). Mach-O
+ * (macOS) names a section as segment,section and has no .previous either: the reader constants go in __const. */
 #ifdef _WIN32
 #define ASSET(name, path) \
     __asm__(".section .rdata,\"dr\"\n.balign 16\n.globl " #name "_bmp\n" #name "_bmp:\n.incbin \"" SRC_DIR "/" path "\"\n" \
             ".globl " #name "_bmp_end\n" #name "_bmp_end:\n.text"); \
+    extern const uint8_t name##_bmp[], name##_bmp_end[];
+#elif defined(__APPLE__)
+#define ASSET(name, path) \
+    __asm__(".section __TEXT,__const\n.balign 16\n.globl " #name "_bmp\n" #name "_bmp:\n.incbin \"" SRC_DIR "/" path "\"\n" \
+            ".globl " #name "_bmp_end\n" #name "_bmp_end:"); \
     extern const uint8_t name##_bmp[], name##_bmp_end[];
 #else
 #define ASSET(name, path) \

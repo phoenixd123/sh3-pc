@@ -778,11 +778,20 @@ int rt_config_dir(char *out, size_t n) {
     const char *home = getenv("SH3_HOME");
     if (home && *home) {
         if (snprintf(out, n, "%s", home) >= (int)n) return 0;
-    } else {
-        home = getenv("HOME");
-        if (!home || !*home || snprintf(out, n, "%s/Library/Application Support/sh3-pc", home) >= (int)n) return 0;
+        if (!is_folder(out)) mkdir(out, 0755);
+        return 1;
     }
-    if (!is_folder(out)) mkdir(out, 0755);  /* the folder above it (Application Support) always exists */
+    home = getenv("HOME");
+    if (!home || !*home) return 0;
+    /* ~/Library and ~/Library/Application Support are already there on a Mac; made here for a HOME that has
+     * neither (the tests' temporary home, a fresh account's first run). */
+    char dir[1024];
+    if (snprintf(dir, sizeof dir, "%s/Library", home) >= (int)sizeof dir) return 0;
+    if (!is_folder(dir)) mkdir(dir, 0755);
+    if (snprintf(dir, sizeof dir, "%s/Library/Application Support", home) >= (int)sizeof dir) return 0;
+    if (!is_folder(dir)) mkdir(dir, 0755);
+    if (snprintf(out, n, "%s/sh3-pc", dir) >= (int)n) return 0;
+    if (!is_folder(out)) mkdir(out, 0755);
     return 1;
 #else
     return port_dir(out, n);

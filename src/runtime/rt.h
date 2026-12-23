@@ -21,9 +21,9 @@ static inline uint32_t GVA(const void *p) {
  * CDECL(cname, "export"): the caller pops the arguments.
  * The body reads ARG(i) and returns EAX. */
 typedef struct Bridge { const char *name; void (*fn)(void); } Bridge;
-/* On ELF the bridges are a linker section and the runtime walks __start_/__stop_. PE-COFF has no such
- * symbols, so on Windows each bridge adds itself to a list from a CRT initialiser instead. */
-#if defined(_WIN32)
+/* On ELF the bridges are a linker section and the runtime walks __start_/__stop_. PE-COFF and Mach-O have no
+ * such symbols, so on Windows and macOS each bridge adds itself to a list from a CRT initialiser instead. */
+#if defined(_WIN32) || defined(__APPLE__)
 void rt_bridge_add(const char *name, void (*fn)(void));
 #define BRIDGE_REG(cname, ename) \
     static void __attribute__((constructor)) cname##_reg_(void) { rt_bridge_add(ename, cname); }
