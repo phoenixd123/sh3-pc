@@ -119,8 +119,9 @@ Windows **Ctrl+Alt+End** ends it, which is the way out of a hung fullscreen wind
 `--stop` on the launcher does ([Linux and AppImage](#linux-and-appimage)). After any start that did not end
 cleanly the 2003 game finds its `savedata/disp.ini` empty at the next start and resets to safe graphics ("A crash
 occurred the last time the game was played. Using safe graphics options."), so the launcher keeps the last
-non-empty `disp.ini` in its settings folder and puts it back before and after Play. A build compiled from that
-copy has this port's Options fix instead.
+non-empty `disp.ini` in its settings folder and puts it back before and after Play (an empty file with nothing
+kept is removed, and a deleted file drops the kept copy). A build compiled from that copy has this port's Options
+fix instead.
 
 ## Features
 
@@ -546,7 +547,11 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   last time the game was played. Using safe graphics options." when it finds it empty after a crash, a forced stop
   or a power cut. The launcher keeps the last non-empty `disp.ini` in its settings folder (`disp-<id>.ini.keep`)
   and puts it back before and after Play, so a stopped game no longer resets what was chosen in the game's own
-  Options screen.
+  Options screen. An empty `disp.ini` with no kept copy - the first Play after a stop with an older launcher - is
+  removed before Play, so the game starts with its defaults instead of the crash message. Deleting
+  `savedata/disp.ini` resets the game's display settings; the kept copy is dropped then. If the desktop itself
+  stops answering under the frozen game, Ctrl+Alt+F3 opens a text console (Ctrl+Alt+F1 or F2 goes back): log in
+  and run `pkill -9 sh3.exe` or `wineserver -k` there.
 - **What Play does not do on Linux**: the warning screen ("Some parts of this game may be considered violent or
   cruel") and the safe-graphics message are the 2003 `sh3.exe`'s own screens. **Options > Resolution** and
   **Options > Window** change the port's own build, not that executable, whose settings live in its own Options
@@ -715,7 +720,9 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
 - `play_e2e.sh`: the launcher's **Play** row end to end. `tests/stub_game.c` stands in for the copy's `sh3.exe` and
   empties `savedata/disp.ini` at start like the 2003 game, scripted keys walk the real menu, and the run passes
   only if Play starts the stub, the watcher registers, the kill lands, the launcher puts the display settings back
-  in `disp.ini` (a second run from an empty one proves they are put back before Play too) and the launcher exits 0.
+  in `disp.ini` and the launcher exits 0. Three more runs cover an empty `disp.ini` with a kept copy (put back
+  before Play), an empty one with none (removed, so the game starts with its defaults) and a deleted one (the kept
+  copy is dropped).
 - `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
   over the game's own in `data/`, the backups, and Off restoring them byte for byte. It also checks what the row
   reports it found, that a staged pack does not count its own copied `.arc` as the game's, that a fix without its
@@ -731,10 +738,11 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
 
 - `linux_smoke.sh`: the Linux launcher on CI's Linux runner (Xvfb), the AppImage included, with stub game folders:
-  the folder found, picked by the stand-in dialogs and remembered, a refused folder, and **Play** through a
-  stand-in Wine whose game empties `disp.ini` and waits like the 2003 one at its warning screen - `--stop` ends it,
-  the launcher exits 0, and the settings are back in `disp.ini`, restored before Play too when the run starts from
-  an empty one.
+  the folder found, picked by the stand-in dialogs and remembered, a refused folder, `--stop` through the AppImage,
+  and **Play** through a stand-in Wine whose game empties `disp.ini` and waits like the 2003 one at its warning
+  screen - `--stop` ends it, a second run with `SH3_RUNNER=proton` uses a stand-in Steam Proton and ends with
+  SIGTERM to the launcher, the launcher exits 0 each time, and the settings are back in `disp.ini`, restored
+  before Play too when the run starts from an empty one.
 - `macos_smoke.sh`: the macOS launcher on a Mac (CI's macOS runner), with a stand-in `osascript` folder dialog, a
   stand-in Wine and stub game folders: found, picked and remembered game folders, a refused folder, a wrapper
   folder, the app bundle beside a game folder, and **Play**.

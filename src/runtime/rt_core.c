@@ -1236,13 +1236,31 @@ static void wait_stop_signal(int sig) {
 /* A program and its arguments, run from cwd, waited for: its exit code, or -1 when it could not start. Each child
  * gets a process group of its own. game=1 is the copy's own sh3.exe: its group is recorded in game.pid, the
  * launcher's signals end it, and a stop signal gets the group SIGTERM, then SIGKILL after two seconds, since a
- * hung game does not answer the first. `--stop` (stop_game below) ends the same group from another terminal. */
+ * hung game does not answer the first. `--stop` (stop_game below) ends the same group from another terminal. The
+ * handlers go in before fork(), so Ctrl+C or a closed terminal in that gap still ends the child. */
 static int run_wait(char *const argv[], const char *cwd, int game) {
     struct sigaction sa, old_int, old_term, old_hup;
     char pidfile[1200] = "", dir[700];
-    int have_pidfile = 0;
+    int have_pidfile = 0, have_sig = 0;
+    if (game) {
+        wait_stopped = 0;
+        memset(&sa, 0, sizeof sa);
+        sa.sa_handler = wait_stop_signal;
+        sigemptyset(&sa.sa_mask);
+        sigaction(SIGINT, &sa, &old_int);
+        sigaction(SIGTERM, &sa, &old_term);
+        sigaction(SIGHUP, &sa, &old_hup);
+        have_sig = 1;
+    }
     pid_t p = fork();
-    if (p < 0) return -1;
+    if (p < 0) {
+        if (have_sig) {
+            sigaction(SIGINT, &old_int, NULL);
+            sigaction(SIGTERM, &old_term, NULL);
+            sigaction(SIGHUP, &old_hup, NULL);
+        }
+        return -1;
+    }
     if (p == 0) {
         setpgid(0, 0);
         if (cwd && *cwd && chdir(cwd)) _exit(127);
@@ -1252,13 +1270,6 @@ static int run_wait(char *const argv[], const char *cwd, int game) {
     setpgid(p, p);  /* the child does this too: whichever runs first */
     if (game) {
         wait_game = p;
-        wait_stopped = 0;
-        memset(&sa, 0, sizeof sa);
-        sa.sa_handler = wait_stop_signal;
-        sigemptyset(&sa.sa_mask);
-        sigaction(SIGINT, &sa, &old_int);
-        sigaction(SIGTERM, &sa, &old_term);
-        sigaction(SIGHUP, &sa, &old_hup);
         if (launcher_data_dir(dir, sizeof dir)) {
             snprintf(pidfile, sizeof pidfile, "%s/game.pid", dir);
             FILE *f = fopen(pidfile, "w");
@@ -1279,23 +1290,24 @@ static int run_wait(char *const argv[], const char *cwd, int game) {
             st = 0;
             break;
         }
-        if (r == 0) {  /* a stop signal came; the handler sent SIGTERM: give the group two seconds, then SIGKILL */
-            for (int i = 0; i < 20 && waitpid(p, &st, WNOHANG) == 0; i++) usleep(100000);
-            if (waitpid(p, &st, WNOHANG) == 0) {
-                kill(-p, SIGKILL);
-                while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
-            }
-            break;
+        /* r == 0: a stop signal came (a signal in the gap after fork() was not sent on by the handler yet):
+         * SIGTERM, two seconds for the group to go, then SIGKILL, reaping the child here. */
+        kill(-p, SIGTERM);
+        for (int i = 0; i < 20 && waitpid(p, &st, WNOHANG) == 0; i++) usleep(100000);
+        if (waitpid(p, &st, WNOHANG) == 0) {
+            kill(-p, SIGKILL);
+            while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
         }
+        break;
     }
-    if (game) {
+    if (have_sig) {
         if (wait_stopped) kill(-p, SIGKILL);  /* stragglers a stopped Wine game left in its group */
-        if (have_pidfile) remove(pidfile);
         wait_game = 0;
         sigaction(SIGINT, &old_int, NULL);
         sigaction(SIGTERM, &old_term, NULL);
         sigaction(SIGHUP, &old_hup, NULL);
     }
+    if (have_pidfile) remove(pidfile);
     return WIFEXITED(st) ? WEXITSTATUS(st) : 1;
 }
 
@@ -1307,7 +1319,7 @@ static int group_alive(long pid) {
 
 /* `--stop`: ends the game a launcher started and left running, from another terminal (AppImage --stop). Reads the
  * process group from game.pid in the launcher's settings folder, sends SIGTERM, waits two seconds, then
- * SIGKILL. 0 in every case: the message says what happened. */
+ * SIGKILL. 0 when the game is stopped or there was none, 1 when it did not stop. */
 static int stop_game(void) {
     char dir[700], pidfile[1200];
     long pid = 0;
@@ -1321,7 +1333,9 @@ static int stop_game(void) {
         if (fscanf(f, "%ld", &pid) != 1) pid = 0;
         fclose(f);
     }
-    if (!group_alive(pid)) {
+    /* The game child leads its own process group (run_wait): a number without a group of its own is a stale
+     * file, and signalling it could hit an unrelated process. */
+    if (pid <= 1 || getpgid((pid_t)pid) != (pid_t)pid || !group_alive(pid)) {
         printf("Silent Hill 3: no game from this launcher is running.\n");
         remove(pidfile);
         return 0;
@@ -1334,11 +1348,12 @@ static int stop_game(void) {
         kill(-(pid_t)pid, SIGKILL);
         usleep(100000);
     }
-    if (group_alive(pid))
-        printf("Silent Hill 3: the game (process %ld) did not stop.\n", pid);
-    else
-        printf("Silent Hill 3: the game is stopped.\n");
     remove(pidfile);
+    if (group_alive(pid)) {
+        printf("Silent Hill 3: the game (process %ld) did not stop.\n", pid);
+        return 1;
+    }
+    printf("Silent Hill 3: the game is stopped.\n");
     return 0;
 }
 
@@ -1931,8 +1946,9 @@ static void saves_sync(int to_game) {
  * at start - after a crash, a forced stop, a power cut - it says "A crash occurred the last time the game was
  * played. Using safe graphics options." and falls back to safe graphics. The launcher keeps the last non-empty
  * file in its settings folder, one per game folder: an empty disp.ini gets those settings back before and after
- * the game runs, so a stopped game no longer resets what the player chose. A deleted disp.ini is the player
- * resetting the settings: the kept copy goes too. */
+ * the game runs, so a stopped game no longer resets what the player chose. An empty file with nothing kept is
+ * removed: a missing disp.ini is a fresh install to the game (its defaults, no crash message). A deleted disp.ini
+ * is the player resetting the settings: the kept copy goes too. */
 static void disp_keep(void) {
     char path[1200], keep[1200], dir[700], buf[4096];
     stat_t st;
@@ -1950,10 +1966,18 @@ static void disp_keep(void) {
         return;
     }
     FILE *f = fopen(keep, "rb");
-    if (!f) return;
-    size_t n = fread(buf, 1, sizeof buf, f);
-    fclose(f);
-    if (!n) return;
+    size_t n = 0;
+    if (f) {
+        n = fread(buf, 1, sizeof buf, f);
+        fclose(f);
+    }
+    if (!n) {
+        /* empty and nothing kept - the first Play after an older version, or a stop before any clean exit: the
+         * game reads a missing disp.ini as a fresh install, its defaults, without the crash message */
+        if (remove(path) == 0)
+            rt_log("launcher: savedata/disp.ini was empty and no settings were kept: removed it, so the game starts with its defaults");
+        return;
+    }
     f = fopen(path, "wb");
     if (!f) {
         rt_log("launcher: savedata/disp.ini was empty and could not be restored");

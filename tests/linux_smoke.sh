@@ -95,6 +95,11 @@ if [ -n "$APPIMAGE" ] && [ -f "$APPIMAGE" ]; then
     run7 "$W/e.log" HOME="$W/ai" PATH="$W/sysbin" SH3_HOME="$W/ai/data" APPIMAGE_EXTRACT_AND_RUN=1 "$W/ai/sh3-pc-test.AppImage"
     [ -x "$W/ai/data/sh3" ] || bad "AppRun did not copy the port into SH3_HOME"
     grep -q "launcher: found the game folder at .*ai/Silent Hill 3" "$W/e.log" || bad "the AppImage did not find the game folder beside itself"
+    echo "== inside the AppImage --stop reaches the port and says no game is running"
+    out=$( cd "$W/ai" && HOME="$W/ai" PATH="$W/sysbin" SH3_HOME="$W/ai/data" APPIMAGE_EXTRACT_AND_RUN=1 "$W/ai/sh3-pc-test.AppImage" --stop 2>&1 )
+    code=$?
+    [ "$code" = 0 ] || bad "the AppImage --stop exited $code; expected 0"
+    echo "$out" | grep -q "no game from this launcher is running" || bad "the AppImage did not pass --stop to the port ($out)"
     grep -q "^game=.*ai/Silent Hill 3\$" "$W/ai/data/sh3-pc.ini" 2>/dev/null || bad "the AppImage did not save the game folder"
     opened "$W/e.log" "AppImage"
 
@@ -214,11 +219,12 @@ exec sleep 120
 SH
 chmod +x "$W/wbin/wine"
 
-# play_stop <log> <name> <runner log line>: starts the launcher on the virtual display, waits for the stand-in
-# game to empty disp.ini, stops it with --stop as a player at another terminal would, and checks the launcher exits
-# 0 with the settings put back and the game gone. PLAY_RUNNER=proton starts the run with SH3_RUNNER=proton.
+# play_stop <log> <name> <runner log line> [signal]: starts the launcher on the virtual display, waits for the
+# stand-in game to empty disp.ini, stops it with --stop as a player at another terminal would (or, with "signal",
+# sends SIGTERM to the launcher itself, as Ctrl+C or a closed terminal does), and checks the launcher exits 0
+# with the settings put back and the game gone. PLAY_RUNNER=proton starts the run with SH3_RUNNER=proton.
 play_stop() {
-    local log=$1 name=$2 runner_line=$3 lp i=0 code=0 out spid
+    local log=$1 name=$2 runner_line=$3 how=${4:-stop} lp i=0 code=0 out spid lpid
     rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/port/game.pid"
     xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
         PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
@@ -238,20 +244,28 @@ play_stop() {
         bad "$name: the stand-in Wine did not get sh3.exe ($(tail -n 2 "$W/play/wine.log" | tr '\n' ' '))"
     [ -s "$W/play/port/game.pid" ] || bad "$name: game.pid was not in the launcher's settings folder while the game ran"
     [ -s "$W/play/game/savedata/disp.ini" ] && bad "$name: the stand-in game did not empty disp.ini"
-    out=$("$W/play/port/sh3" --stop 2>&1)
-    echo "$out" > "$W/play/stop.out"
-    echo "$out" | grep -q "the game is stopped" || bad "$name: --stop did not stop the game ($out)"
+    spid=$(cat "$W/play/game/stub-game.pid")
+    if [ "$how" = signal ]; then
+        # The launcher is the parent of the game child: /proc/<pid>/stat field 4. SIGTERM to it, as Ctrl+C or a
+        # closed terminal sends.
+        lpid=$(awk '{print $4}' "/proc/$spid/stat" 2>/dev/null)
+        [ -n "$lpid" ] || bad "$name: the launcher's process id was not found in /proc"
+        kill -TERM "$lpid" 2>/dev/null
+    else
+        out=$("$W/play/port/sh3" --stop 2>&1)
+        echo "$out" > "$W/play/stop.out"
+        echo "$out" | grep -q "the game is stopped" || bad "$name: --stop did not stop the game ($out)"
+    fi
     i=0
     while kill -0 "$lp" 2>/dev/null && [ "$i" -lt 100 ]; do sleep 0.1; i=$((i + 1)); done
     if kill -0 "$lp" 2>/dev/null; then
-        bad "$name: the launcher did not exit after --stop"
+        bad "$name: the launcher did not exit after the stop"
         kill -9 "$lp" 2>/dev/null
     fi
     wait "$lp"
     code=$?
-    [ "$code" = 0 ] || bad "$name: the launcher exited $code after --stop; expected 0"
-    spid=$(cat "$W/play/game/stub-game.pid")
-    kill -0 "$spid" 2>/dev/null && bad "$name: the stand-in game (process $spid) is still running after --stop"
+    [ "$code" = 0 ] || bad "$name: the launcher exited $code after the stop; expected 0"
+    kill -0 "$spid" 2>/dev/null && bad "$name: the stand-in game (process $spid) is still running after the stop"
     [ -e "$W/play/port/game.pid" ] && bad "$name: game.pid was left behind after the stop"
     grep -q "launcher: savedata/disp.ini was empty (the game did not exit cleanly): restored the last display settings" "$log" ||
         bad "$name: the launcher did not say it restored disp.ini"
@@ -266,7 +280,8 @@ ls "$W/play/port"/disp-*.ini.keep >/dev/null 2>&1 || bad "Play: the launcher kep
 
 # A launcher that died or a power cut leaves disp.ini empty: before Play the settings are put back, so the game
 # starts with them and never says "A crash occurred the last time the game was played." This run also has
-# SH3_RUNNER=proton: a stand-in Steam Proton must be used in place of Wine, with the compat data path set.
+# SH3_RUNNER=proton (a stand-in Steam Proton must be used in place of Wine, with the compat data path set) and is
+# ended with SIGTERM to the launcher instead of --stop.
 mkdir -p "$W/home/.local/share/sh3-pc" "$W/home/.local/share/Steam/steamapps/common/Proton Experimental"
 cat > "$W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton" <<'SH'
 #!/bin/sh
@@ -280,7 +295,7 @@ chmod +x "$W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton
 : > "$W/play/game/savedata/disp.ini"
 rm -f "$W/play/game/stub-saw-disp.txt" "$W/play/wine.log"
 PLAY_RUNNER=proton play_stop "$W/p2.log" "Play from an empty disp.ini with SH3_RUNNER=proton" \
-    "launcher: starting the copy's own .*sh3.exe with Proton ($W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton)"
+    "launcher: starting the copy's own .*sh3.exe with Proton ($W/home/.local/share/Steam/steamapps/common/Proton Experimental/proton)" signal
 grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
     bad "SH3_RUNNER=proton: the stand-in Proton was not started with the compat data path ($(tail -n 2 "$W/play/wine.log" | tr '\n' ' '))"
 [ "$(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null)" = "$disp_bytes" ] ||
@@ -288,7 +303,8 @@ grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
 [ "$(grep -c "restored the last display settings" "$W/p2.log")" -ge 2 ] ||
     bad "Play from an empty disp.ini: disp.ini was not restored before and after the run"
 
-# With no game running, --stop says so and exits 0.
+# With no game running, --stop says so and exits 0; a stale game.pid that is not a process group of its own
+# (an unrelated process or none) is not signalled.
 out=$("$W/port/sh3" --stop 2>&1)
 code=$?
 [ "$code" = 0 ] || bad "--stop with no game exited $code; expected 0"
