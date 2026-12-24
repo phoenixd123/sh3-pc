@@ -760,13 +760,3 @@ nothing about it.
   the guide people are actually pointed to, said "Windows 11" as a hard
   requirement and never mentioned either. Now carries a platform matrix that
   says what genuinely differs rather than implying one OS.
-
----
-
-## A note on AI-assisted contributions
-
-Parts of this project — and some contributions to it — were developed with the
-help of AI coding tools. That's welcome here: what matters is that every change
-is understood, reviewed, and verified by a human before it lands. If you used
-an assistant, just say so in your PR (several contributors have) and make sure
-you can stand behind the result.
