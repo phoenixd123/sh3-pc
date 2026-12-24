@@ -3,8 +3,9 @@
 ## 1.19.3 - Linux Play: a stop key you choose, and a way past the warning screen
 
 GitHub issue #6 (Linux/CachyOS): the 2003 game under Wine stops at "Some parts of this game may be considered
-violent or cruel" and does not come back; the player had to restart the PC, and the owner promised a stop keybind
-that can be changed in the settings.
+violent or cruel" and does not come back; the only way out was a restart of the PC. Both the AppImage and the
+tar.gz did the same. This release adds a stop keybind that can be changed in the settings, and a way past the
+warning screen.
 
 - **The stop key on Linux (Options > Stop key, `stop_key=` in `sh3.ini`).** While the launcher waits for the
   copy's own `sh3.exe` (Wine or Proton) it now holds a key combination grabbed on the X display (`XGrabKey` through
