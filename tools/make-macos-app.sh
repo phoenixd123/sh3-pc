@@ -8,7 +8,7 @@
 # Needs a macOS machine with otool, install_name_tool, codesign, ditto and plutil (Xcode's command line tools).
 set -eu
 cd "$(dirname "$0")/.." || exit 1
-VERSION=${VERSION:-1.19.1}
+VERSION=${VERSION:-1.19.2}
 BIN=${BIN:-build/macos/sh3}
 OUT=${OUT:-dist/sh3-pc-$VERSION-macOS-arm64.zip}
 APPDIR=${APPDIR:-build/macos-app}

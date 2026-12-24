@@ -1,5 +1,40 @@
 # Changelog
 
+## 1.19.2 - Windows Play: a log for a report, and a start the 2003 game can make
+
+- **The launcher keeps a log.** The Windows release is a windowed program with no console, so everything the
+  launcher printed on its way to Play went nowhere: a report like "Won't Run - just starts a small black box and
+  thats it" came with nothing to read. Every run now writes `sh3-pc.log` in the launcher's settings folder
+  (Windows, Linux and macOS; the Switch build is unchanged): `{data}/logs/sh3-pc.log` under RecompLauncher (the
+  `logs` place `recomplauncher.json` now names, which RecompLauncher shows and sends with a crash report) or
+  `sh3-pc.log` beside the executable outside it (macOS: `~/Library/Application Support/sh3-pc`). It says which
+  `sh3.exe` Play started, whether Windows has the game's registry entry, the display mode the 2003 game's
+  `savedata/disp.ini` holds, and how long the game ran and how it ended (its exit code, or that the watcher ended
+  it). A fatal error is written there too.
+- **A fullscreen size this PC does not offer is changed before Play.** A small black window that never gets
+  further is one way the 2003 `sh3.exe` fails at startup (players describe the same small black window, with no
+  sound, in ThirteenAG/WidescreenFixesPack#1114). One cause the launcher can see from outside is the display mode
+  the game is told: `savedata/disp.ini` names it (`mode=fullscreen`, `size=1920x1080`; `resolution=` is only the
+  size it draws at), and a fullscreen size Windows does not list for the PC cannot be set. Before Play the
+  launcher now checks `size=` against the display modes Windows lists for this PC and, when a fullscreen size is
+  not on the list, changes it to the desktop's own mode - the one mode certain to be there - and logs
+  `launcher: savedata/disp.ini asks for fullscreen 1366x768, which this PC does not offer: changed it to 1920x1080
+  (the desktop's mode)`. A size the display lists and a window-mode `disp.ini` are left alone; the rest of the
+  file stays as the game wrote it, and the changed file is the one kept across a crash or a stop (also when the
+  new size has the same length as the old one). Whether this is the cause of this report is not known: the report
+  carried no log, and the launcher has not been tried with the real game in RecompLauncher.
+- **The registry question is asked under RecompLauncher too.** The copy's own `sh3.exe` stops on "The game is not
+  installed properly" when Windows has no `Silent Hill 3` entry naming its folder, and RecompLauncher's data folder
+  is not the game's own install. The launcher used to skip that question under RecompLauncher; it now asks it
+  there as it does otherwise, and the log says whether the entry is there, was written or stays missing.
+- **Tests**: `tests/play_e2e.sh` adds four Windows runs: one the way RecompLauncher starts the launcher
+  (`RECOMPLAUNCHER=1`, `RECOMPLAUNCHER_DATA`, `--game <folder>`) with the game's real `disp.ini` layout, checking
+  the registry question, the log at `{data}/logs/sh3-pc.log` and the changed fullscreen size (`SH3_DISPLAY_MODES`
+  stands in for the display, `SH3_REGISTRY_STUB` for regedit); two runs where a listed fullscreen size and a
+  window-mode size stay unchanged; and one where a fullscreen size with the same length as the desktop's
+  (3840x2160 to 1920x1080) is changed and is still the changed one after a kill. The first run also checks
+  `sh3-pc.log` beside the executable. Release files are now `sh3-pc-1.19.2-*`.
+
 ## 1.19.1 - Linux Play: stop a hung game, keep your display settings
 
 - **A hung game on Linux and macOS can be stopped, and the launcher stops with it.** The 2003 `sh3.exe` that

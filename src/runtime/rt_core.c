@@ -76,6 +76,35 @@ float rt_cam_forward, rt_cam_right, rt_cam_up;
  * and log=1 adds the file, which is what the README has always promised. */
 static int log_on;
 
+static int is_folder(const char *p);  /* below: is this folder the game? */
+
+#ifndef __SWITCH__
+/* The launcher log: sh3-pc.log, a new file each run. On Windows the launcher is a windowed program with no
+ * console, so everything rt_log printed on the way to Play went nowhere. Now every run keeps it: under
+ * RecompLauncher in {data}/logs/sh3-pc.log (the logs place recomplauncher.json names, which RecompLauncher
+ * shows and sends with a crash report), anywhere else sh3-pc.log in the launcher's settings folder (the
+ * executable's folder; macOS: ~/Library/Application Support/sh3-pc). A log that cannot be opened is not an
+ * error: it is only there to go with a report. */
+static FILE *pc_log(void) {
+    static FILE *f;
+    static int tried;
+    if (tried) return f;
+    tried = 1;
+    char dir[1100], path[1200];
+    const char *data = getenv("RECOMPLAUNCHER_DATA");
+    if (data && *data && strlen(data) + 17 <= sizeof path && strlen(data) + 6 <= sizeof dir) {
+        snprintf(dir, sizeof dir, "%s/logs", data);
+        if (!is_folder(dir)) mkdir(dir, 0755);
+        snprintf(path, sizeof path, "%s/sh3-pc.log", dir);
+    } else if (rt_config_dir(dir, sizeof dir) && strlen(dir) + 12 < sizeof path) {
+        snprintf(path, sizeof path, "%s/sh3-pc.log", dir);
+    } else
+        return NULL;
+    f = fopen(path, "w");
+    return f;
+}
+#endif
+
 void rt_log(const char *fmt, ...) {
 #ifdef __SWITCH__
     if (!log_on) return;
@@ -85,6 +114,16 @@ void rt_log(const char *fmt, ...) {
     vfprintf(stderr, fmt, ap);
     va_end(ap);
     fputc('\n', stderr);
+#ifndef __SWITCH__
+    FILE *pl = pc_log();
+    if (pl) {
+        va_start(ap, fmt);
+        vfprintf(pl, fmt, ap);
+        va_end(ap);
+        fputc('\n', pl);
+        fflush(pl);
+    }
+#endif
     if (log_on) {
         static FILE *log;  /* sh3.log in the game folder (the Switch has no console at all) */
         if (!log) log = fopen("sh3.log", "w");
@@ -132,6 +171,9 @@ _Noreturn void rt_fatal(const char *fmt, ...) {
     va_end(ap);
     FILE *log = fopen("sh3-crash.log", "a");  /* appends to what an exception handler wrote first */
     FILE *outs[2] = {stderr, log};
+#ifndef __SWITCH__
+    FILE *pl = pc_log();
+#endif
     for (int i = 0; i < 2 && outs[i]; i++) {
         fprintf(outs[i], "FATAL: %s\n", msg);
         dump_icall_trace(outs[i]);
@@ -140,6 +182,12 @@ _Noreturn void rt_fatal(const char *fmt, ...) {
         host_backtrace(fileno(outs[i]));
     }
     if (log) fclose(log);
+#ifndef __SWITCH__
+    if (pl) {  /* the launcher log gets the line too: it is what a report carries */
+        fprintf(pl, "FATAL: %s\n", msg);
+        fflush(pl);
+    }
+#endif
     _exit(1);
 }
 
@@ -1798,7 +1846,13 @@ static int registry_ready(const char *dir) {
 /* A .reg for both HKLM views, imported by regedit with the permission prompt (one prompt for every value). */
 static int write_machine_registry(const char *dir, char *err, size_t en) {
     char tmp[700], file[800], root[700], save[700], esc_root[1400], esc_save[1400];
-    DWORD n = GetTempPathA(sizeof tmp, tmp);
+    DWORD n;
+    /* Testing: stands in for regedit, which would show the permission prompt (tests/play_e2e.sh). */
+    if (getenv("SH3_REGISTRY_STUB")) {
+        rt_log("launcher: SH3_REGISTRY_STUB: the registry entry for %s was not really written", dir);
+        return 1;
+    }
+    n = GetTempPathA(sizeof tmp, tmp);
     if (!n || n >= sizeof tmp) {
         snprintf(err, en, "Windows did not name a temporary folder, so the registry entry was not written.");
         return 0;
@@ -1871,8 +1925,9 @@ static int write_machine_registry(const char *dir, char *err, size_t en) {
 #endif /* _WIN32: the registry, regedit and ShellExecute */
 
 #ifndef __SWITCH__
-/* RecompLauncher keeps this launcher up to date and passes the copy's folder in: skip the questions a player
- * would answer in a dialog. */
+/* RecompLauncher keeps this launcher up to date and passes the copy's folder in: skip the question that asks
+ * whether to start the copy's own sh3.exe, since RecompLauncher already is that request. (The registry question
+ * in rt_run_original is still asked: the 2003 game does not start without the entry.) */
 static int under_launcher(void) {
     const char *e = getenv("RECOMPLAUNCHER");
     return e && *e && strcmp(e, "0");
@@ -1949,13 +2004,20 @@ static void saves_sync(int to_game) {
  * the game runs, so a stopped game no longer resets what the player chose. An empty file with nothing kept is
  * removed: a missing disp.ini is a fresh install to the game (its defaults, no crash message). A deleted disp.ini
  * is the player resetting the settings: the kept copy goes too. */
-static void disp_keep(void) {
-    char path[1200], keep[1200], dir[700], buf[4096];
-    stat_t st;
-    if (!rt_game_dir[0] || !launcher_data_dir(dir, sizeof dir)) return;
+/* Where the copy of the 2003 game's disp.ini is kept: the launcher's settings folder, one file per game folder. */
+static int disp_keep_path(char *keep, size_t n) {
+    char dir[700];
+    if (!rt_game_dir[0] || !launcher_data_dir(dir, sizeof dir)) return 0;
     uint32_t h = 2166136261u;
     for (const unsigned char *p = (const unsigned char *)rt_game_dir; *p; p++) h = (h ^ *p) * 16777619u;
-    snprintf(keep, sizeof keep, "%s/disp-%08x.ini.keep", dir, (unsigned)h);
+    snprintf(keep, n, "%s/disp-%08x.ini.keep", dir, (unsigned)h);
+    return 1;
+}
+
+static void disp_keep(void) {
+    char path[1200], keep[1200], buf[4096];
+    stat_t st;
+    if (!disp_keep_path(keep, sizeof keep)) return;
     snprintf(path, sizeof path, "%s/savedata/disp.ini", rt_game_dir);
     if (stat(path, &st) != 0) {  /* no file: a first run, or the player deleted it to reset the settings */
         remove(keep);
@@ -1991,6 +2053,140 @@ static void disp_keep(void) {
         rt_log("launcher: savedata/disp.ini was empty (the game did not exit cleanly): restored the last display settings");
 }
 
+#ifdef _WIN32
+/* The value of key on a line of the 2003 game's savedata/disp.ini, after "key=" and the spaces around it:
+ * 1 and the value in [*start, *start + *len), or 0 when the line is not that key. */
+static int disp_value(const char *line, const char *key, const char **start, size_t *len) {
+    size_t k = strlen(key);
+    while (*line == ' ' || *line == '\t') line++;
+    if (strncmp(line, key, k)) return 0;
+    line += k;
+    while (*line == ' ' || *line == '\t') line++;
+    if (*line++ != '=') return 0;
+    while (*line == ' ' || *line == '\t') line++;
+    const char *v = line;
+    while (*line && *line != ' ' && *line != '\t' && *line != '\r' && *line != '\n' && *line != ';') line++;
+    if (line == v) return 0;
+    *start = v;
+    *len = (size_t)(line - v);
+    return 1;
+}
+
+/* Is WxH a fullscreen mode this PC lists, at 32 bits a pixel (what the 2003 game asks Windows for)? Testing:
+ * SH3_DISPLAY_MODES="1920x1080 1280x720" stands in for the list, the first entry being the desktop's own mode, so
+ * the tests do not depend on the display they run on (tests/play_e2e.sh). */
+static int display_listed(int w, int h) {
+    const char *hook = getenv("SH3_DISPLAY_MODES");
+    if (hook && *hook) {
+        int a, b;
+        for (const char *p = hook; *p;) {
+            if (sscanf(p, "%dx%d", &a, &b) == 2 && a == w && b == h) return 1;
+            while (*p && *p != ' ' && *p != ',') p++;
+            while (*p == ' ' || *p == ',') p++;
+        }
+        return 0;
+    }
+    DEVMODEA dm;
+    memset(&dm, 0, sizeof dm);
+    dm.dmSize = sizeof dm;
+    for (DWORD i = 0; EnumDisplaySettingsA(NULL, i, &dm); i++)
+        if (dm.dmBitsPerPel == 32 && dm.dmPelsWidth == (DWORD)w && dm.dmPelsHeight == (DWORD)h) return 1;
+    return 0;
+}
+
+/* The mode the desktop is in now: the one fullscreen mode certain to be there. */
+static int desktop_mode(int *w, int *h) {
+    const char *hook = getenv("SH3_DISPLAY_MODES");
+    int a, b;
+    if (hook && sscanf(hook, "%dx%d", &a, &b) == 2) {
+        *w = a;
+        *h = b;
+        return 1;
+    }
+    DEVMODEA dm;
+    memset(&dm, 0, sizeof dm);
+    dm.dmSize = sizeof dm;
+    if (!EnumDisplaySettingsA(NULL, ENUM_CURRENT_SETTINGS, &dm)) return 0;
+    *w = (int)dm.dmPelsWidth;
+    *h = (int)dm.dmPelsHeight;
+    return 1;
+}
+
+/* The 2003 game starts in the display mode savedata/disp.ini names: mode=fullscreen or mode=window and size=WxH
+ * (the mode it switches to; resolution= is only the size it draws at). A fullscreen size Windows does not list
+ * for this PC cannot be set, and the game is known to sit at a small black window and never get further when it
+ * is told one (ThirteenAG/WidescreenFixesPack #1114). Before Play a fullscreen size that is not on the list is
+ * changed to the desktop's own mode, and the log says so. Window mode and a listed size are left alone: editing
+ * size= by hand is the documented workaround for that hang, so this only acts when the saved value cannot work. */
+static void disp_check_modes(void) {
+    char path[1200], buf[4096];
+    if (!rt_game_dir[0]) return;
+    snprintf(path, sizeof path, "%s/savedata/disp.ini", rt_game_dir);
+    FILE *f = fopen(path, "rb");
+    if (!f) return;
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    int more = n == sizeof buf - 1 && fgetc(f) != EOF;  /* bigger than any real disp.ini: left alone, not cut short */
+    fclose(f);
+    if (!n || more) return;
+    buf[n] = 0;
+    int fullscreen = 0, sw = 0, sh = 0;
+    long size_at = -1;
+    size_t size_len = 0;
+    for (const char *line = buf; *line;) {
+        const char *eol = strchr(line, '\n');
+        const char *v;
+        size_t vl;
+        if (disp_value(line, "mode", &v, &vl) && vl == 10 && !strncasecmp(v, "fullscreen", 10))
+            fullscreen = 1;
+        else if (disp_value(line, "size", &v, &vl) && vl < 64) {
+            char val[64];
+            memcpy(val, v, vl);
+            val[vl] = 0;
+            if (sscanf(val, "%dx%d", &sw, &sh) == 2 && sw > 0 && sh > 0) {
+                size_at = (long)(v - buf);
+                size_len = vl;
+            }
+        }
+        if (!eol) break;
+        line = eol + 1;
+    }
+    if (!fullscreen || size_at < 0) return;
+    if (display_listed(sw, sh)) {
+        rt_log("launcher: savedata/disp.ini: fullscreen %dx%d", sw, sh);
+        return;
+    }
+    int dw, dh;
+    if (!desktop_mode(&dw, &dh)) {
+        rt_log("launcher: savedata/disp.ini asks for fullscreen %dx%d, which this PC does not offer, and its own display mode could not be read", sw, sh);
+        return;
+    }
+    char out[4400], val[32];
+    int vl = snprintf(val, sizeof val, "%dx%d", dw, dh);
+    if ((size_t)size_at + size_len > n || n - size_len + (size_t)vl + 1 > sizeof out) return;
+    memcpy(out, buf, (size_t)size_at);
+    memcpy(out + size_at, val, (size_t)vl);
+    memcpy(out + size_at + vl, buf + size_at + size_len, n - (size_t)size_at - size_len);
+    size_t on = n - size_len + (size_t)vl;
+    f = fopen(path, "wb");
+    int ok = f && fwrite(out, 1, on, f) == on;
+    if (f && fclose(f) != 0) ok = 0;
+    if (!ok) {
+        rt_log("launcher: savedata/disp.ini asks for fullscreen %dx%d, which this PC does not offer, and the file could not be changed to %dx%d", sw, sh, dw, dh);
+        return;
+    }
+    /* The kept copy is replaced here itself. disp_keep() compares size and mtime, and a size changed to one of the
+     * same length within the same second looks unchanged to it: a crash would then put the old size back. */
+    char keep[1200];
+    if (disp_keep_path(keep, sizeof keep)) {
+        FILE *k = fopen(keep, "wb");
+        int nk = k && fwrite(out, 1, on, k) == on;
+        if (k && fclose(k) != 0) nk = 0;
+        if (!nk) remove(keep);
+    }
+    rt_log("launcher: savedata/disp.ini asks for fullscreen %dx%d, which this PC does not offer: changed it to %dx%d (the desktop's mode)", sw, sh, dw, dh);
+}
+#endif /* _WIN32: savedata/disp.ini's fullscreen size against the display */
+
 #ifndef _WIN32
 /* Starts the copy's own sh3.exe with runner from here and waits for it, with the game's display settings kept
  * around the run: 1, Play is done then. argv is the runner's command line: {wine, exe} or {proton, run, exe}. */
@@ -2014,6 +2210,7 @@ int rt_run_original(void) {
     stat_t a, b;
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
+    ULONGLONG t0;
     if (!rt_game_dir[0]) {
         rt_say("There is no game folder yet.\n\nIn Options, use Import a .zip download for the Full-Rip archive, "
                "or Game folder for a folder that already holds sh3.exe and data/.");
@@ -2052,15 +2249,25 @@ int rt_run_original(void) {
         }
         (void)out;
         rt_log("launcher: Proton prefix: wrote the install entry for %s", rt_game_dir);
-    } else if (!registry_ready(rt_game_dir) && !under_launcher()) {
+    } else if (!registry_ready(rt_game_dir)) {
+        /* Asked under RecompLauncher too: the copy's own sh3.exe is the same game there, and without the entry it
+         * stops on "The game is not installed properly" before it draws anything. */
+        rt_log("launcher: Windows has no Silent Hill 3 registry entry for this folder");
         snprintf(text, sizeof text,
                  "Windows has no Silent Hill 3 entry for this folder, or it points somewhere else. The game's own "
                  "sh3.exe refuses to start without it (\"The game is not installed properly\").\n\n"
                  "Write the entry for\n%s\nnow? Windows will ask for permission.", rt_game_dir);
         if (win_confirm("Silent Hill 3", text)) {
             char err[700] = "";
-            if (!write_machine_registry(rt_game_dir, err, sizeof err)) rt_say(err);
-        }
+            if (write_machine_registry(rt_game_dir, err, sizeof err)) {
+                if (!getenv("SH3_REGISTRY_STUB"))  /* the stub stands in for regedit: nothing was written */
+                    rt_log("launcher: wrote the Silent Hill 3 registry entry for this folder");
+            } else {
+                rt_say(err);
+                rt_log("launcher: the registry entry was not written");
+            }
+        } else
+            rt_log("launcher: the registry entry stays missing: the question was answered no");
     }
     if (!under_launcher()) {  /* RecompLauncher asked for the game to start: go straight to it */
         snprintf(text, sizeof text,
@@ -2074,7 +2281,9 @@ int rt_run_original(void) {
     si.cb = sizeof si;
     snprintf(text, sizeof text, "\"%s\"", exe);
     saves_sync(1);
-    disp_keep();
+    disp_keep();         /* an empty file left by a crash or a stop gets the kept settings back */
+    disp_check_modes();  /* a fullscreen size this PC does not offer is changed to the desktop's mode, and kept */
+    t0 = GetTickCount64();
     if (!CreateProcessA(exe, text, NULL, NULL, FALSE, 0, NULL, rt_game_dir, &si, &pi)) {
         snprintf(why, sizeof why,
                  "The game's sh3.exe could not be started (error %lu).\n\nIt may need the compatibility mode the "
@@ -2086,7 +2295,14 @@ int rt_run_original(void) {
     rt_log("launcher: started the copy's own %s", exe);
     /* Hidden: a window that is not pumping messages while the game runs would be marked as not responding. */
     rt_window_hide();
-    rt_watch_child(pi.hProcess);
+    int killed = rt_watch_child(pi.hProcess);
+    DWORD code = 0;
+    GetExitCodeProcess(pi.hProcess, &code);
+    double secs = (double)(GetTickCount64() - t0) / 1000.0;
+    if (killed)
+        rt_log("launcher: the copy's own sh3.exe did not end by itself: the watchdog ended it after %.1f s", secs);
+    else
+        rt_log("launcher: the copy's own sh3.exe ended by itself after %.1f s (exit code %lu)", secs, (unsigned long)code);
     CloseHandle(pi.hProcess);
     disp_keep();
     saves_sync(0);

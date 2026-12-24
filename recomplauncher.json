@@ -33,6 +33,7 @@
     }
   ],
   "saves": ["{data}/savedata"],
+  "folders": { "logs": [{ "path": "{data}/logs" }] },
   "settings": [
     {
       "id": "resolution",

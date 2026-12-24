@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.19.1</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.19.2</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -77,6 +77,12 @@ a render of what the port might look like.
    do instead; a PS2 image is offered to PCSX2 when the emulator is installed.
 4. **Mods are optional**: a `mods/` folder beside the game, with HD texture packs in it ([MODDING.md](MODDING.md)).
 5. **Screenshots**: **F12** in game writes `screenshots/sh3-<date>-<time>.png`.
+6. **If Play ends at a small black window**, the 2003 game may be trying to switch to a display mode Windows does
+   not list for the display: its `savedata/disp.ini` has `mode=fullscreen` and a `size=WxH`. Before Play the
+   launcher checks that size and changes one that is not there to the desktop's mode; a game that hangs is ended
+   with **Ctrl+Alt+End**. Each run writes `sh3-pc.log` in the launcher's settings folder (`{data}/logs/sh3-pc.log`
+   under RecompLauncher): which `sh3.exe` Play started, the registry entry, the display mode found and how the
+   game ended. If the black window stays, send that log.
 
 ## Where the game files come from
 
@@ -116,7 +122,13 @@ which is how the imported download runs without a recompiled build; a full build
 copy is the 2003 executable, so its own Options screen can still hang on the display-mode list, and nothing the
 launcher does can change that from outside the process: it stays running for as long as the game runs; on
 Windows **Ctrl+Alt+End** ends it, which is the way out of a hung fullscreen window, and on Linux and macOS
-`--stop` on the launcher does ([Linux and AppImage](#linux-and-appimage)). After any start that did not end
+`--stop` on the launcher does ([Linux and AppImage](#linux-and-appimage)). One cause of a 2003 game that starts
+to a small black window and nothing else (the same small black window players report in
+ThirteenAG/WidescreenFixesPack#1114) is a display mode it cannot set: its `savedata/disp.ini` names a fullscreen
+size (`mode=fullscreen`, `size=1920x1080`) the display does not offer. Before Play on Windows the launcher checks
+that size against the display modes Windows lists for the PC, changes one that is not there to the desktop's
+mode, and the log says what it found. Every run keeps a log for reports, `sh3-pc.log` in the launcher's settings
+folder (`{data}/logs/sh3-pc.log` under RecompLauncher). After any start that did not end
 cleanly the 2003 game finds its `savedata/disp.ini` empty at the next start and resets to safe graphics ("A crash
 occurred the last time the game was played. Using safe graphics options."), so the launcher keeps the last
 non-empty `disp.ini` in its settings folder and puts it back before and after Play (an empty file with nothing
@@ -430,7 +442,7 @@ the row starts it as it is.
 | `vsync=1` | on by default: the frame rate follows the display's refresh rate (60, 120, 144 FPS on a matching screen). `0` unlocks the frame rate |
 | `fullscreen=0` | a window at `resolution=` (default); `1` is the desktop without a border. Alt+Enter switches in game, Options > Window sets it |
 | `cores=1` | every game thread on one core, a fallback if the audio misbehaves |
-| `log=1` | also write `sh3.log` next to the executable, for bug reports (off by default on the Switch, where it costs an SD card write per line). Crashes always go to `sh3-crash.log` |
+| `log=1` | also write `sh3.log` next to the executable, for bug reports (off by default on the Switch, where it costs an SD card write per line). Crashes always go to `sh3-crash.log`. Every run on PC also writes `sh3-pc.log` in the launcher's settings folder (`{data}/logs/sh3-pc.log` under RecompLauncher) |
 | `trace=1` | with `log=1`, log every Windows call the game makes (very slow) |
 | `hd=1` | read HD texture packs from `mods/` (the default); `hd=0` uses the game's own textures |
 | `aniso=8` | anisotropic filtering, 1-16 (default 8, `1` = off) |
@@ -513,7 +525,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.19.1-Linux-x64.AppImage and dist/sh3-pc-1.19.1-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.19.2-Linux-x64.AppImage and dist/sh3-pc-1.19.2-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -533,7 +545,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.1-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.2-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing. The log line `launcher: starting the copy's own ... with ...` names the program it
@@ -541,7 +553,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
 - **A hung Play can be stopped, and a stop keeps the game's settings**: the game runs in a process group of its
   own; the launcher logs `launcher: game process id <n>` and keeps that group in `game.pid` in its settings
   folder while the game runs. From another terminal (the Super key opens the desktop's launcher) run
-  `./sh3-pc-1.19.1-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe` in the system monitor; closing
+  `./sh3-pc-1.19.2-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe` in the system monitor; closing
   the terminal the launcher was started from, or `kill <launcher>`, ends the game too. The 2003 `sh3.exe` empties
   `savedata/disp.ini` when it starts and writes it again only on a clean exit, and shows "A crash occurred the
   last time the game was played. Using safe graphics options." when it finds it empty after a crash, a forced stop
@@ -558,7 +570,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   screen. The 2003 game under Wine and Proton is known to crash, hang or show colour bars at its intro movie
   ([ValveSoftware/Proton#6810](https://github.com/ValveSoftware/Proton/issues/6810)), and the launcher cannot
   change what Wine's video playback does. To try Steam's Proton while Wine is installed, start the launcher with
-  `SH3_RUNNER=proton` (`SH3_RUNNER=proton ./sh3-pc-1.19.1-Linux-x64.AppImage`): Proton is then tried first
+  `SH3_RUNNER=proton` (`SH3_RUNNER=proton ./sh3-pc-1.19.2-Linux-x64.AppImage`): Proton is then tried first
   (Proton Experimental when several are there), with Wine as the fallback when there is none, and the log says
   `with Proton (...)`. For play on Linux that does not depend on Wine, build the port from your own copy
   (`bash tools/regen.sh`, `tools/build-linux.sh`).
@@ -568,8 +580,8 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.19.1-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.19.1-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.19.2-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.19.2-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
@@ -582,7 +594,7 @@ Discord.
 
 ## macOS
 
-The release page has `sh3-pc-1.19.1-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
+The release page has `sh3-pc-1.19.2-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
 Windows and Linux get - Resolution, Window, Game threads, Widescreen, Filter and Camera, **Game folder**, Mods and
 Credits, with the game's own menu sounds. It is the launcher only, like the other release files: the game's code is
 recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3 (`glClipControl`, GLSL 4.30) where macOS
@@ -591,7 +603,7 @@ through Wine instead.
 
 1. Install Wine for macOS (`brew install --cask wine-stable`, or Wine Devel / Wine Staging); a `wine`, `wine64` or
    `wine-stable` on `PATH` is used too.
-2. Unzip `sh3-pc-1.19.1-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
+2. Unzip `sh3-pc-1.19.2-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
    notarized: the first time, right-click the app and choose **Open**, or clear the quarantine flag with
    `xattr -dr com.apple.quarantine sh3-pc.app`.
 3. Start it: a game folder beside `sh3-pc.app` is found without asking; otherwise the first run asks for the game
@@ -610,7 +622,7 @@ To build it on a Mac: `brew install sdl2 cmake`, then
 
 ```sh
 bash tools/build-macos.sh          # -> build/macos/sh3 (the launcher; -DLAUNCHER_ONLY=ON, no game code)
-bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.1-macOS-arm64.zip
+bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.2-macOS-arm64.zip
 ```
 
 `tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
@@ -652,9 +664,18 @@ show the port's settings on its game page. The port is listed in the RecompLaunc
   hosted by RecompLauncher and is not written yet; [docs/achievements.md](docs/achievements.md) explains the
   events the port fires and the starter list in [docs/achievements-list.json](docs/achievements-list.json).
   Outside RecompLauncher the SDK does nothing.
+- **Logs** are `{data}/logs/sh3-pc.log` (`folders.logs` in `recomplauncher.json`), a new file each run: what Play
+  started, whether Windows has the game's registry entry, the 2003 game's display mode from `savedata/disp.ini`
+  and how the game ended (its exit code, or that the watcher ended it). RecompLauncher shows the newest `.log`
+  there and sends it with a crash report.
+- **The registry question** ("Write the entry for ... now?") is asked under RecompLauncher too: the copy's own
+  `sh3.exe` stops on "The game is not installed properly" when Windows has no `Silent Hill 3` entry naming its
+  folder, and RecompLauncher's data folder is not where the game was installed. A Windows permission prompt
+  follows a Yes, as it does outside RecompLauncher; the log says whether the entry is there, was written or stays
+  missing.
 - **Under RecompLauncher** (`RECOMPLAUNCHER=1`) the launcher does not update itself: RecompLauncher installs each
   release. Everything the launcher writes goes in `RECOMPLAUNCHER_DATA`: `sh3-pc.ini` (the game folder), `sh3.ini`
-  (the settings) and `savedata/` (the saves), plus the first-launch credits marker.
+  (the settings), `savedata/` (the saves) and `logs/sh3-pc.log` (the log), plus the first-launch credits marker.
 
 ### Features
 
@@ -722,7 +743,13 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   only if Play starts the stub, the watcher registers, the kill lands, the launcher puts the display settings back
   in `disp.ini` and the launcher exits 0. Three more runs cover an empty `disp.ini` with a kept copy (put back
   before Play), an empty one with none (removed, so the game starts with its defaults) and a deleted one (the kept
-  copy is dropped).
+  copy is dropped). Four more Windows runs cover RecompLauncher starting the launcher (`RECOMPLAUNCHER=1`,
+  `RECOMPLAUNCHER_DATA`, `--game <folder>`) with the game's real `disp.ini` layout: the registry question is
+  asked, the log is in `{data}/logs/sh3-pc.log` (`sh3-pc.log` beside the executable in the first run), and a
+  fullscreen `size=` the display does not list (`SH3_DISPLAY_MODES` stands in for the display, `SH3_REGISTRY_STUB`
+  for regedit) is changed to the desktop's mode; a listed fullscreen size and a window-mode size stay as they
+  were; and a change to a size of the same length as the old one (3840x2160 to 1920x1080) is the one still there
+  after a kill.
 - `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
   over the game's own in `data/`, the backups, and Off restoring them byte for byte. It also checks what the row
   reports it found, that a staged pack does not count its own copied `.arc` as the game's, that a fix without its

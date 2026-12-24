@@ -11,7 +11,7 @@
 #include <stddef.h>
 
 #ifndef PORT_VERSION
-#define PORT_VERSION "1.19.1"
+#define PORT_VERSION "1.19.2"
 #endif
 
 #define UPDATER_REPO "phoenixd123/sh3-pc"
