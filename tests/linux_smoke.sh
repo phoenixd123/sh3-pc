@@ -2,7 +2,10 @@
 # The Linux launcher's start, end to end on a virtual display (Xvfb), with stub game folders and no game files:
 # how it finds the game folder, what it remembers, the stand-in pickers (plain path, a warning line before it, a
 # file:// URI with %20, kdialog's arguments), a refused folder's sentence, the same from inside the AppImage, and
-# Play through a stand-in Wine: --stop ends the game, and the game's savedata/disp.ini settings survive the stop.
+# Play through a stand-in Wine: --stop ends the game, the game's savedata/disp.ini settings survive the stop, the
+# stop key (Ctrl+Alt+End, or the Ctrl+Alt+Home sh3.ini names, sent the way a keyboard sends it through the X test
+# extension) ends the game too, and Options > Skip intro empties the opening movie data/movie/op.000 for the run
+# and puts the original back afterwards.
 #
 #   bash tests/linux_smoke.sh     (on Linux, after tools/build-linux.sh and tools/make-appimage.sh)
 #
@@ -207,12 +210,14 @@ cp "$W/play/disp.orig" "$W/play/game/savedata/disp.ini"
 cat > "$W/wbin/wine" <<'SH'
 #!/bin/sh
 # A stand-in Wine: reg add is acknowledged, and sh3.exe behaves like the 2003 game at its warning screen - it notes
-# how big savedata/disp.ini was when it started, empties it, and waits until it is stopped.
+# how big savedata/disp.ini was when it started, empties it, and waits until it is stopped. How big the opening
+# movie data/movie/op.000 was when the game started goes in stub-saw-movie.txt too, when the folder has one.
 if [ "${1:-}" = "reg" ]; then exit 0; fi
 echo "wine-stub: $*" >> "$WINE_STUB_LOG"
 exe=$1
 dir=$(dirname "$exe")
 wc -c < "$dir/savedata/disp.ini" 2>/dev/null | tr -d ' ' > "$dir/stub-saw-disp.txt"
+[ -f "$dir/data/movie/op.000" ] && wc -c < "$dir/data/movie/op.000" | tr -d ' ' > "$dir/stub-saw-movie.txt"
 : > "$dir/savedata/disp.ini"
 echo $$ > "$STUB_PIDFILE"
 exec sleep 120
@@ -225,7 +230,7 @@ chmod +x "$W/wbin/wine"
 # with the settings put back and the game gone. PLAY_RUNNER=proton starts the run with SH3_RUNNER=proton.
 play_stop() {
     local log=$1 name=$2 runner_line=$3 how=${4:-stop} lp i=0 code=0 out spid lpid
-    rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/port/game.pid"
+    rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/game/stub-saw-movie.txt" "$W/play/port/game.pid"
     xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
         PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
         SH3_RUNNER="${PLAY_RUNNER:-}" SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" \
@@ -277,6 +282,10 @@ play_stop "$W/p1.log" "Play" "launcher: starting the copy's own .*sh3.exe with $
 [ "$(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null)" = "$disp_bytes" ] ||
     bad "Play: the game did not start with the saved disp.ini settings (saw $(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null))"
 ls "$W/play/port"/disp-*.ini.keep >/dev/null 2>&1 || bad "Play: the launcher kept no copy of the display settings"
+grep -q "launcher: stop key Ctrl+Alt+End ends the game if it stops answering" "$W/p1.log" ||
+    bad "Play: the launcher did not grab the default stop key Ctrl+Alt+End on the X display"
+grep -q "launcher: the copy's own sh3.exe ran .* s and ended (exit status " "$W/p1.log" ||
+    bad "Play: the launcher did not log how long the game ran and how it ended"
 
 # A launcher that died or a power cut leaves disp.ini empty: before Play the settings are put back, so the game
 # starts with them and never says "A crash occurred the last time the game was played." This run also has
@@ -302,6 +311,161 @@ grep -q "proton-stub: data=.*sh3-pc/proton .*sh3.exe" "$W/play/wine.log" ||
     bad "Play from an empty disp.ini: the settings were not put back before the game started (saw $(cat "$W/play/game/stub-saw-disp.txt" 2>/dev/null))"
 [ "$(grep -c "restored the last display settings" "$W/p2.log")" -ge 2 ] ||
     bad "Play from an empty disp.ini: disp.ini was not restored before and after the run"
+
+echo "== Skip intro: the opening movie data/movie/op.000 is emptied for Play and the original is put back after"
+mkdir -p "$W/play/game/data/movie"
+printf 'the opening movie as the installer wrote it' > "$W/play/movie.orig"
+cp "$W/play/movie.orig" "$W/play/game/data/movie/op.000"
+movie_bytes=$(wc -c < "$W/play/movie.orig" | tr -d ' ')
+play_stop "$W/p3.log" "Play with Skip intro" "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine"
+[ "$(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null)" = 0 ] ||
+    bad "Skip intro: the game did not see an empty op.000 (saw $(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null))"
+grep -q "launcher: skip intro: data/movie/op.000 is empty for this run; the original is kept and put back after Play" "$W/p3.log" ||
+    bad "Skip intro: the launcher did not log that the movie was emptied for the run"
+grep -q "launcher: skip intro: put the original data/movie/op.000 back" "$W/p3.log" ||
+    bad "Skip intro: the launcher did not log that the original went back"
+cmp -s "$W/play/movie.orig" "$W/play/game/data/movie/op.000" || bad "Skip intro: the original op.000 was not put back after the stop"
+ls "$W/play/port"/movie-*.keep >/dev/null 2>&1 && bad "Skip intro: a kept movie copy was left behind"
+
+echo "== skip_intro=0 and stop_key=off in sh3.ini: the movie is left alone, and no stop key is grabbed"
+printf 'skip_intro=0\nstop_key=off\n' > "$W/play/game/sh3.ini"
+play_stop "$W/p4.log" "Play with skip_intro=0 and stop_key=off" "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine"
+[ "$(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null)" = "$movie_bytes" ] ||
+    bad "skip_intro=0: the game did not see the original op.000 (saw $(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null) of $movie_bytes bytes)"
+grep -q "launcher: stop key off (stop_key=off in sh3.ini): the game runs without it" "$W/p4.log" ||
+    bad "stop_key=off: the launcher did not say the stop key is off"
+grep -q "skip intro" "$W/p4.log" && bad "skip_intro=0: the launcher still touched the movie"
+cmp -s "$W/play/movie.orig" "$W/play/game/data/movie/op.000" || bad "skip_intro=0: the original op.000 was changed"
+rm -f "$W/play/game/sh3.ini"
+
+echo "== stop_key=banana in sh3.ini is not understood: the launcher says so and uses Ctrl+Alt+End"
+printf 'stop_key=banana\n' > "$W/play/game/sh3.ini"
+play_stop "$W/p4b.log" "Play with stop_key=banana" "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine"
+grep -q "launcher: stop_key=banana in sh3.ini is not understood: using ctrl+alt+end" "$W/p4b.log" ||
+    bad "stop_key=banana: the launcher did not say the value was not understood"
+grep -q "launcher: stop key Ctrl+Alt+End ends the game if it stops answering" "$W/p4b.log" ||
+    bad "stop_key=banana: the launcher did not fall back to Ctrl+Alt+End"
+rm -f "$W/play/game/sh3.ini"
+
+echo "== a launcher killed with kill -9 while the movie is empty: the next Play puts the original back"
+rm -f "$W/play/game/stub-game.pid" "$W/play/port/game.pid"
+xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
+    PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
+    SH3_RUNNER= SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" \
+    "$W/play/port/sh3" --game "$W/play/game" > "$W/k0.log" 2>&1 &
+lp=$!
+i=0
+while [ ! -s "$W/play/game/stub-game.pid" ] && [ "$i" -lt 300 ] && kill -0 "$lp" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+if [ ! -s "$W/play/game/stub-game.pid" ]; then
+    bad "killed launcher: the stand-in game did not start (log: $(tail -n 4 "$W/k0.log" | tr '\n' ' '))"
+    kill -9 "$lp" 2>/dev/null
+    wait "$lp" 2>/dev/null
+else
+    spid=$(cat "$W/play/game/stub-game.pid")
+    [ "$(wc -c < "$W/play/game/data/movie/op.000" | tr -d ' ')" = 0 ] || bad "killed launcher: op.000 was not empty while the game ran"
+    ls "$W/play/port"/movie-*.keep >/dev/null 2>&1 || bad "killed launcher: the original movie was not kept"
+    # The launcher is the parent of the game child (/proc/<pid>/stat field 4): kill -9 it, as a crash or a power
+    # cut would leave it, and the game group with it.
+    lpid=$(awk '{print $4}' "/proc/$spid/stat" 2>/dev/null)
+    [ -n "$lpid" ] || bad "killed launcher: the launcher's process id was not found in /proc"
+    kill -9 "$lpid" 2>/dev/null
+    kill -9 "-$spid" 2>/dev/null
+    wait "$lp" 2>/dev/null
+fi
+[ "$(wc -c < "$W/play/game/data/movie/op.000" | tr -d ' ')" = 0 ] || bad "killed launcher: op.000 was not left empty"
+ls "$W/play/port"/movie-*.keep >/dev/null 2>&1 || bad "killed launcher: the kept original was not left for the next Play"
+play_stop "$W/p5.log" "Play after the killed launcher" "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine"
+[ "$(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null)" = 0 ] ||
+    bad "Play after the killed launcher: the game did not start with the still-empty movie"
+grep -q "launcher: skip intro: put the original data/movie/op.000 back" "$W/p5.log" ||
+    bad "Play after the killed launcher: the kept original was not put back"
+cmp -s "$W/play/movie.orig" "$W/play/game/data/movie/op.000" || bad "Play after the killed launcher: the original op.000 is not back"
+ls "$W/play/port"/movie-*.keep >/dev/null 2>&1 && bad "Play after the killed launcher: a kept movie copy was left behind"
+
+echo "== skip_intro=0 after a restore cut short (op.000 shorter than the kept original): the original goes back, not over it"
+# The play above put the original op.000 back. A killed Play keeps it in the settings folder again (and empties
+# the game's file); the cut-short restore is written below as a shorter copy of the original.
+xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
+    PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
+    SH3_RUNNER= SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" \
+    "$W/play/port/sh3" --game "$W/play/game" > "$W/k2.log" 2>&1 &
+lp=$!
+i=0
+while [ ! -s "$W/play/game/stub-game.pid" ] && [ "$i" -lt 300 ] && kill -0 "$lp" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+spid=$(cat "$W/play/game/stub-game.pid" 2>/dev/null)
+if [ -n "$spid" ]; then
+    lpid=$(awk '{print $4}' "/proc/$spid/stat" 2>/dev/null)
+    [ -n "$lpid" ] && kill -9 "$lpid" 2>/dev/null
+    kill -9 "-$spid" 2>/dev/null
+fi
+wait "$lp" 2>/dev/null
+rm -f "$W/play/game/stub-game.pid" "$W/play/port/game.pid"
+ls "$W/play/port"/movie-*.keep >/dev/null 2>&1 || bad "cut-short restore: no kept original was left by the killed launcher"
+head -c 6 "$W/play/movie.orig" > "$W/play/game/data/movie/op.000"   # a restore cut short: shorter than the original
+printf 'skip_intro=0\n' > "$W/play/game/sh3.ini"
+play_stop "$W/p6.log" "Play after a cut-short restore" "launcher: starting the copy's own .*sh3.exe with $W/wbin/wine"
+[ "$(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null)" = "$movie_bytes" ] ||
+    bad "cut-short restore: the game did not see the full original op.000 (saw $(cat "$W/play/game/stub-saw-movie.txt" 2>/dev/null) of $movie_bytes bytes)"
+grep -q "launcher: skip intro: put the original data/movie/op.000 back" "$W/p6.log" ||
+    bad "cut-short restore: the kept original was not put back"
+cmp -s "$W/play/movie.orig" "$W/play/game/data/movie/op.000" || bad "cut-short restore: the original op.000 is not back"
+ls "$W/play/port"/movie-*.keep >/dev/null 2>&1 && bad "cut-short restore: a kept movie copy was left behind"
+rm -f "$W/play/game/sh3.ini"
+
+echo "== stop key: Ctrl+Alt+Home from sh3.ini ends the game when the keyboard sends it (X test extension)"
+printf 'stop_key=ctrl+alt+home\n' > "$W/play/game/sh3.ini"
+rm -f "$W/play/game/stub-game.pid" "$W/play/game/stub-saw-disp.txt" "$W/play/game/stub-saw-movie.txt" \
+      "$W/play/port/game.pid" "$W/play/key.rc" "$W/play/key.exit"
+cat > "$W/play/keyrun.sh" <<'SH'
+#!/bin/sh
+# Runs inside xvfb-run: starts the launcher, waits for the stand-in game, sends the stop key the way a keyboard
+# does (python3 tests/x11_key.py needs this display), then waits for the launcher to end the game and exit.
+"$PORT/sh3" --game "$GAME" > "$OUTLOG" 2>&1 &
+lp=$!
+i=0
+while [ ! -s "$GAME/stub-game.pid" ] && [ "$i" -lt 300 ] && kill -0 "$lp" 2>/dev/null; do sleep 0.1; i=$((i + 1)); done
+# The launcher grabs the stop key after it has started the game: wait for that log line before the press, so the
+# key is not sent before the grab is in place.
+grab="launcher: stop key Ctrl+Alt+Home ends the game if it stops answering"
+j=0
+while [ -s "$GAME/stub-game.pid" ] && ! grep -qF "$grab" "$OUTLOG" 2>/dev/null && [ "$j" -lt 100 ] && kill -0 "$lp" 2>/dev/null; do
+    sleep 0.1; j=$((j + 1))
+done
+rc=1
+if [ -s "$GAME/stub-game.pid" ] && grep -qF "$grab" "$OUTLOG" 2>/dev/null; then
+    python3 "$REPO/tests/x11_key.py" "$1"
+    rc=$?
+    [ "$rc" = 0 ] || kill -TERM "$lp" 2>/dev/null   # the press was not sent (no X test library): end it as a signal does
+fi
+echo "$rc" > "$KEYRC"
+wait "$lp"
+echo $? > "$EXITRC"
+SH
+chmod +x "$W/play/keyrun.sh"
+xvfb-run -a timeout -s KILL 45 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 HOME="$W/home" \
+    PATH="$W/wbin:/usr/bin:/bin" WINE_STUB_LOG="$W/play/wine.log" STUB_PIDFILE="$W/play/game/stub-game.pid" \
+    SH3_RUNNER= SH3_LAUNCHER=1 SH3_KEYS="8:Return,11:Return" PORT="$W/play/port" GAME="$W/play/game" \
+    OUTLOG="$W/k1.log" KEYRC="$W/play/key.rc" EXITRC="$W/play/key.exit" REPO="$(pwd)" \
+    bash "$W/play/keyrun.sh" ctrl+alt+Home > "$W/k1.out" 2>&1
+grep -q "launcher: stop key Ctrl+Alt+Home ends the game if it stops answering" "$W/k1.log" ||
+    bad "stop key: the launcher did not grab Ctrl+Alt+Home from sh3.ini (log: $(grep 'stop key' "$W/k1.log" 2>/dev/null | tr '\n' ' '))"
+key_rc=$(cat "$W/play/key.rc" 2>/dev/null)
+if [ "$key_rc" = 0 ]; then
+    grep -q "launcher: stop key Ctrl+Alt+Home pressed: ending the game" "$W/k1.log" ||
+        bad "stop key: the key press did not reach the launcher"
+    grep -q "launcher: the copy's own sh3.exe ran .* s, then the stop key ended it" "$W/k1.log" ||
+        bad "stop key: the run did not end by the stop key"
+elif [ "$key_rc" = 3 ]; then
+    echo "SKIP: the stop key press was not sent (x11_key.py exit 3: $(tr '\n' ' ' < "$W/k1.out")); only the grab was checked"
+else
+    bad "stop key: x11_key.py failed (exit ${key_rc:-none}: $(tr '\n' ' ' < "$W/k1.out"))"
+fi
+[ "$(cat "$W/play/key.exit" 2>/dev/null)" = 0 ] || bad "stop key: the launcher exited $(cat "$W/play/key.exit" 2>/dev/null); expected 0"
+spid=$(cat "$W/play/game/stub-game.pid" 2>/dev/null)
+[ -n "$spid" ] && kill -0 "$spid" 2>/dev/null && bad "stop key: the stand-in game (process $spid) is still running"
+cmp -s "$W/play/disp.orig" "$W/play/game/savedata/disp.ini" || bad "stop key: the stopped game's disp.ini was not restored"
+cmp -s "$W/play/movie.orig" "$W/play/game/data/movie/op.000" || bad "stop key: the original op.000 was not put back"
+rm -f "$W/play/game/sh3.ini"
 
 # With no game running, --stop says so and exits 0; a stale game.pid that is not a process group of its own
 # (an unrelated process or none) is not signalled.

@@ -8,7 +8,8 @@
 #include <stdio.h>
 #include <string.h>
 
-void rt_ini_set(const char *key, const char *val); /* src/runtime/rt_ini.c */
+void rt_ini_set(const char *key, const char *val);              /* src/runtime/rt_ini.c */
+int rt_ini_get(const char *key, char *val, size_t n);           /* src/runtime/rt_ini.c */
 
 void rt_log(const char *fmt, ...) { /* rt_core.c's log, here so rt_ini.c links */
     va_list ap;
@@ -81,6 +82,32 @@ int main(void) {
     remove("sh3.ini");
     rt_ini_set("resolution", "640x480");
     CHECK(!strcmp(slurp("sh3.ini"), "resolution=640x480\n"), "no file did not become a one-key file");
+
+    /* rt_ini_get: a key's value, the last line that sets it wins, blanks and a ; comment are dropped, a
+     * commented-out line is not the key. */
+    char v[64];
+    put("sh3.ini",
+        "; stop_key=off\n"
+        "stop_key=ctrl+alt+end\n"
+        "  skip_intro = 0   ; off\n"
+        "resolution=1280x720\n"
+        "stop_key = ctrl+alt+home\n");
+    CHECK(rt_ini_get("stop_key", v, sizeof v) == 1 && !strcmp(v, "ctrl+alt+home"),
+          "rt_ini_get did not read the last stop_key line");
+    CHECK(rt_ini_get("skip_intro", v, sizeof v) == 1 && !strcmp(v, "0"),
+          "rt_ini_get did not trim skip_intro's blanks or its ; comment");
+    CHECK(rt_ini_get("resolution", v, sizeof v) == 1 && !strcmp(v, "1280x720"), "rt_ini_get did not read resolution");
+    CHECK(rt_ini_get("fullscreen", v, sizeof v) == 0 && !v[0], "rt_ini_get found a key the file does not have");
+    put("sh3.ini", "; stop_key=off\n# stop_key=off\n");
+    CHECK(rt_ini_get("stop_key", v, sizeof v) == 0, "rt_ini_get read a commented-out key");
+    remove("sh3.ini");
+    CHECK(rt_ini_get("stop_key", v, sizeof v) == 0 && !v[0], "rt_ini_get found a key with no sh3.ini");
+    CHECK(rt_ini_set, "unused"); /* keeps the writer's declaration in use on every compiler */
+    put("sh3.ini", "stop_key=ctrl+alt+home\n");
+    CHECK(rt_ini_get("stop_key", v, 4) == 1 && !strcmp(v, "ctr"), "rt_ini_get did not cut the value to the buffer");
+    rt_ini_set("stop_key", "ctrl+alt+end");
+    CHECK(rt_ini_get("stop_key", v, sizeof v) == 1 && !strcmp(v, "ctrl+alt+end"),
+          "rt_ini_get did not read what rt_ini_set wrote");
 
     remove("sh3.ini");
     printf(fails ? "%d check(s) failed\n" : "ini: all checks passed\n", fails);

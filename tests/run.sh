@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Every check that needs no game files: the host-side tests, then the launcher's Play path against a stub sh3.exe.
+# Every check that needs no game files: the host-side tests (modes, ini, stop_key, mods, watchdog), then the
+# launcher's Options rows and Play path against a stub sh3.exe.
 #
 #   bash tests/run.sh
 #
@@ -25,9 +26,13 @@ say "modes: the list the game is offered"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 -I src/runtime tests/modes_test.c -o "$OUT/modes_test.exe" &&
     (cd "$OUT" && ./modes_test.exe); then :; else bad "modes_test"; fi
 
-say "ini: rt_ini_set on a real sh3.ini"
+say "ini: rt_ini_set and rt_ini_get on a real sh3.ini"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/ini_test.c src/runtime/rt_ini.c -o "$OUT/ini_test.exe" &&
     (cd "$OUT" && ./ini_test.exe); then :; else bad "ini_test"; fi
+
+say "stop_key: the combinations sh3.ini takes, their names and their X11 keysym names"
+if "$ZIG" cc -target x86_64-windows-gnu -O1 -I src/runtime tests/stopkey_test.c src/runtime/stopkey.c -o "$OUT/stopkey_test.exe" &&
+    (cd "$OUT" && ./stopkey_test.exe); then :; else bad "stopkey_test"; fi
 
 say "camera mod: staging ZealotTormunds' over the shoulder mod beside sh3.exe, and putting it back"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/cam_mod_test.c src/mods/cam_mod.c -o "$OUT/cam_mod_test.exe" &&

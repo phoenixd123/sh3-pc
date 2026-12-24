@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.19.3 - Linux Play: a stop key you choose, and a way past the warning screen
+
+GitHub issue #6 (Linux/CachyOS): the 2003 game under Wine stops at "Some parts of this game may be considered
+violent or cruel" and does not come back; the player had to restart the PC, and the owner promised a stop keybind
+that can be changed in the settings.
+
+- **The stop key on Linux (Options > Stop key, `stop_key=` in `sh3.ini`).** While the launcher waits for the
+  copy's own `sh3.exe` (Wine or Proton) it now holds a key combination grabbed on the X display (`XGrabKey` through
+  libX11, opened with `dlopen`, so it is not a link dependency): **Ctrl+Alt+End** by default. A grabbed key goes
+  to the launcher whatever window has the focus, so it ends a hung game from inside its own window. It sends
+  SIGTERM to the game's whole process group, then SIGKILL after two seconds, puts `disp.ini` and the opening
+  movie back (below), logs `launcher: stop key Ctrl+Alt+End pressed: ending the game`, and the launcher exits 0.
+  **Options > Stop key** offers Ctrl+Alt+End, Ctrl+Alt+Home, Ctrl+Alt+F12, Ctrl+Alt+Pause and Off; by hand
+  `stop_key=` takes `ctrl`, `alt`, `shift` and `super` (meta, win) plus `end`, `home`, `insert`, `delete`,
+  `pause`, `esc`, `f1`-`f12`, `a`-`z` or `0`-`9` (one of Ctrl, Alt or Super is required, so the game keeps its
+  own keys), and `off` turns it off. The log says `launcher: stop key ... ends the game if it stops answering`
+  when the key is held; a combination another program already holds, a key not on the keyboard, a missing libX11
+  or no X display are each logged and the game runs without the key. Wine's windows are X11 windows, so the grab
+  is expected to work while a Wine window has the focus (a Wayland desktop through XWayland: not tried here);
+  `--stop` from a terminal and Ctrl+Alt+F3 then `pkill -9 sh3.exe` still work when there is no X display at all.
+  Windows keeps the watcher's Ctrl+Alt+End, unchanged.
+- **Options > Skip intro (Linux, on by default): the opening movie is left out of the run.** `data/movie/op.000`
+  is the 2003 game's opening movie, played through Windows' DirectShow - the step where the game hangs at its
+  warning screen under Wine (the same hang was reported on Windows with a broken codec pack, and
+  ValveSoftware/Proton#6810 describes its colour bars and crash). The known way past it is the game's own
+  handling of an empty movie file (PCGamingWiki "Silent Hill 3 intro skip", which blanks `data/pic/kcet.bmp`,
+  `data/pic/konami.bmp` and `data/movie/op.000`): a zero-byte file is skipped. With the row On, before Play the
+  launcher keeps the player's `data/movie/op.000` in its settings folder (`movie-<id>.000.keep`, one per game
+  folder) and empties the game's file; after Play the original is copied back. A launcher killed (or a power cut)
+  leaves the empty file and the kept copy: the next Play starts from the empty file and the original goes back
+  after that run, or before it when the row is Off. Only `data/movie/op.000` is touched (the folders and the file
+  may be spelled `DATA`, `OP.000` on disk); `skip_intro=0` in `sh3.ini` plays the movie as the game wrote it, and
+  the `launcher: skip intro: ...` log lines say what happened. **Whether the empty movie gets the 2003 game past
+  its warning screen under Wine has not been tested**: there is no Linux machine and no copy of the game in front
+  of this project. The other movies are not changed, so the rest of the game still uses Wine's DirectShow player.
+- **Play's log now says how long the game ran.** `launcher: the copy's own sh3.exe ran 42.0 s, then the stop key
+  ended it` (or `then a signal ended it`, or `and ended (exit status 143)` for `--stop`): a report of a hang says
+  how long it sat there before it was ended.
+- **README and dist/README.txt on Linux Play** now name the stop key, Options > Skip intro and the log lines, and
+  the fixes other players reported for the movie under Wine (`winetricks amstream quartz lavfilters dsound
+  directmusic`, GE-Proton 9-7, lutris-fshack-7.2; Proton Experimental skips the movie, Proton 8.0 showed colour
+  bars on it).
+- **Tests**: `tests/stopkey_test.c` checks `stop_key=` (modifiers, keys, names, X11 keysym names, what is
+  refused); `tests/ini_test.c` adds `rt_ini_get`. `tests/linux_smoke.sh` now checks the stop key on the Xvfb
+  display: Ctrl+Alt+End is grabbed; Ctrl+Alt+Home from `sh3.ini` is sent the way a keyboard sends it
+  (`tests/x11_key.py`, the X test extension, skipped where that library is not installed) and ends the stand-in
+  game with the launcher exiting 0 and `disp.ini` and the movie back; `stop_key=off` grabs nothing and
+  `stop_key=banana` falls back to Ctrl+Alt+End. It also checks Skip intro against a stub `data/movie/op.000`: the
+  game sees an empty file while Play runs, the original is back after the stop with no keep file left,
+  `skip_intro=0` leaves the movie alone, and a launcher killed with `kill -9` leaves the original in the keep
+  file for the next Play to put back. None of this has been tried with the real game, a real Wine or a desktop's
+  X display: the tests use a stand-in game and Xvfb. Release files are now `sh3-pc-1.19.3-*`.
+
 ## 1.19.2 - Windows Play: a log for a report, and a start the 2003 game can make
 
 - **The launcher keeps a log.** The Windows release is a windowed program with no console, so everything the

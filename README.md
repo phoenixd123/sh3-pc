@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.19.2</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.19.3</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -450,6 +450,8 @@ the row starts it as it is.
 | `filter=0` | a look over the whole frame: `0` off, `1` CRT (scanlines, warm tube, darker corners), `2` VHS (colour bleed, grain, slow roll) |
 | `texdump=1` | write every texture the game uploads to `texdump/`, for making a pack |
 | `autoupdate=1` | the launcher checks GitHub for a newer release when it starts (default; `0` only answers **Check for updates** in the menu). Windows only |
+| `stop_key=ctrl+alt+end` | Linux, Play: the key that ends the 2003 game if it stops answering; the launcher holds it grabbed on the X display while the game runs (Options > Stop key). The row has `ctrl+alt+end`, `ctrl+alt+home`, `ctrl+alt+f12`, `ctrl+alt+pause` and `off`; in the file any of `ctrl`, `alt`, `shift`, `super` plus `end`, `home`, `insert`, `delete`, `pause`, `esc`, `f1`-`f12`, `a`-`z` or `0`-`9` works (at least one of Ctrl, Alt or Super), and `off` turns it off. The port's own build ignores it |
+| `skip_intro=1` | Linux, Play: on by default; `data/movie/op.000`, the 2003 game's opening movie, is emptied while Play runs and the original is put back after (Options > Skip intro). `0` plays the movie as the game wrote it. The port's own build ignores it |
 
 The port keeps one file of its own beside its executable: `sh3-pc.ini`, holding `game=`, the folder the launcher
 was pointed at. **Options > Game folder** picks it again with the Windows folder dialog, starting where it is now,
@@ -525,7 +527,7 @@ missing if it is.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.19.2-Linux-x64.AppImage and dist/sh3-pc-1.19.2-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.19.3-Linux-x64.AppImage and dist/sh3-pc-1.19.3-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -545,56 +547,87 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.2-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.3-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`), or through Steam's Proton when Wine is not there. With neither installed it says so on
   screen and starts nothing. The log line `launcher: starting the copy's own ... with ...` names the program it
   used.
-- **A hung Play can be stopped, and a stop keeps the game's settings**: the game runs in a process group of its
-  own; the launcher logs `launcher: game process id <n>` and keeps that group in `game.pid` in its settings
-  folder while the game runs. From another terminal (the Super key opens the desktop's launcher) run
-  `./sh3-pc-1.19.2-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe` in the system monitor; closing
-  the terminal the launcher was started from, or `kill <launcher>`, ends the game too. The 2003 `sh3.exe` empties
-  `savedata/disp.ini` when it starts and writes it again only on a clean exit, and shows "A crash occurred the
-  last time the game was played. Using safe graphics options." when it finds it empty after a crash, a forced stop
-  or a power cut. The launcher keeps the last non-empty `disp.ini` in its settings folder (`disp-<id>.ini.keep`)
-  and puts it back before and after Play, so a stopped game no longer resets what was chosen in the game's own
-  Options screen. An empty `disp.ini` with no kept copy - the first Play after a stop with an older launcher - is
-  removed before Play, so the game starts with its defaults instead of the crash message. Deleting
-  `savedata/disp.ini` resets the game's display settings; the kept copy is dropped then. If the desktop itself
-  stops answering under the frozen game, Ctrl+Alt+F3 opens a text console (Ctrl+Alt+F1 or F2 goes back): log in
-  and run `pkill -9 sh3.exe` or `wineserver -k` there.
+- **The stop key ends a hung Play without a restart (Linux)**: while the game runs the launcher holds the stop key
+  grabbed on the X display (`XGrabKey`; on a Wayland desktop through XWayland, not tried here), so the combination
+  reaches the launcher even while the hung game's window is in front: **Ctrl+Alt+End** by default. It ends the game's whole process group (SIGTERM,
+  then SIGKILL after two seconds), the launcher puts `disp.ini` and the opening movie back, logs `launcher: stop
+  key Ctrl+Alt+End pressed: ending the game` and exits 0. **Options > Stop key** changes it (Ctrl+Alt+Home,
+  Ctrl+Alt+F12, Ctrl+Alt+Pause, Off; any combination can be written into `sh3.ini`, see Settings). The log says
+  `launcher: stop key ... ends the game if it stops answering` when the key is held, or that another program
+  holds the combination / the key is not on the keyboard / there is no X display, and the game then runs without
+  it. Under X11, Wine's windows are X11 windows (a Wayland desktop runs them through XWayland, expected to work
+  the same, not tried here), so the grab is expected to work while a Wine window has the focus; with no X display
+  at all the key cannot be grabbed, and `--stop` from a terminal or a text console (below) still works.
+- **Options > Skip intro (on by default on Linux) leaves the opening movie out of the run**: under Wine the 2003
+  game stops at its warning screen ("Some parts of this game may be considered violent or cruel") when its
+  DirectShow video player starts the opening movie `data/movie/op.000`, the same hang players reported on Windows
+  with a broken codec pack. The known way past it is the game's own handling of an empty movie file (PCGamingWiki's
+  "Silent Hill 3 intro skip" blanks the files). With the row On, before Play the launcher keeps the player's
+  `data/movie/op.000` in its settings folder (`movie-<id>.000.keep`) and empties the game's file; after Play the
+  original is copied back. A launcher killed, or a power cut, leaves the empty file and the kept copy: the next
+  Play starts from the empty file and the original goes back after that run (or before it, with the row Off). Only
+  `data/movie/op.000` is touched; the other movies are as they were. The log lines say `launcher: skip intro:
+  data/movie/op.000 is empty for this run; the original is kept and put back after Play` and `launcher: skip
+  intro: put the original data/movie/op.000 back`. `skip_intro=0` in `sh3.ini` turns it off and the movie plays as
+  the game wrote it. **Whether the empty movie gets the 2003 game past its warning screen under Wine has not been
+  tested here**: there is no Linux machine and no copy of the game in front of this project.
+- **A hung Play can be stopped, and a stop keeps the game's settings**: the quickest way is the stop key above.
+  The game also runs in a process group of its own; the launcher logs `launcher: game process id <n>` and keeps
+  that group in `game.pid` in its settings folder while the game runs. From another terminal (the Super key opens
+  the desktop's launcher) run `./sh3-pc-1.19.3-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe`
+  in the system monitor; closing the terminal the launcher was started from, or `kill <launcher>`, ends the game
+  too. The 2003 `sh3.exe` empties `savedata/disp.ini` when it starts and writes it again only on a clean exit, and
+  shows "A crash occurred the last time the game was played. Using safe graphics options." when it finds it empty
+  after a crash, a forced stop or a power cut. The launcher keeps the last non-empty `disp.ini` in its settings
+  folder (`disp-<id>.ini.keep`) and puts it back before and after Play, so a stopped game no longer resets what
+  was chosen in the game's own Options screen. An empty `disp.ini` with no kept copy - the first Play after a stop
+  with an older launcher - is removed before Play, so the game starts with its defaults instead of the crash
+  message. Deleting `savedata/disp.ini` resets the game's display settings; the kept copy is dropped then. If the
+  desktop itself stops answering under the frozen game, Ctrl+Alt+F3 opens a text console (Ctrl+Alt+F1 or F2 goes
+  back): log in and run `pkill -9 sh3.exe` or `wineserver -k` there.
 - **What Play does not do on Linux**: the warning screen ("Some parts of this game may be considered violent or
   cruel") and the safe-graphics message are the 2003 `sh3.exe`'s own screens. **Options > Resolution** and
   **Options > Window** change the port's own build, not that executable, whose settings live in its own Options
   screen. The 2003 game under Wine and Proton is known to crash, hang or show colour bars at its intro movie
   ([ValveSoftware/Proton#6810](https://github.com/ValveSoftware/Proton/issues/6810)), and the launcher cannot
-  change what Wine's video playback does. To try Steam's Proton while Wine is installed, start the launcher with
-  `SH3_RUNNER=proton` (`SH3_RUNNER=proton ./sh3-pc-1.19.2-Linux-x64.AppImage`): Proton is then tried first
-  (Proton Experimental when several are there), with Wine as the fallback when there is none, and the log says
-  `with Proton (...)`. For play on Linux that does not depend on Wine, build the port from your own copy
-  (`bash tools/regen.sh`, `tools/build-linux.sh`).
+  change what Wine's video playback does: with **Options > Skip intro** on the opening movie is not played, and
+  the other movies (`data/movie/*.000`) still go through that player. Fixes other players reported for the movie
+  under Wine: `winetricks amstream quartz lavfilters dsound directmusic` in the game's prefix (r/linux_gaming),
+  GE-Proton 9-7, or Wine 7.x (lutris-fshack-7.2); Proton Experimental skipped the movie and Proton 8.0 showed
+  colour bars on it. The launcher does not change the Wine prefix. The log now also says how long the game ran and
+  how it ended: `launcher: the copy's own sh3.exe ran 42.0 s, then the stop key ended it`. To try Steam's Proton
+  while Wine is installed, start the launcher with `SH3_RUNNER=proton`
+  (`SH3_RUNNER=proton ./sh3-pc-1.19.3-Linux-x64.AppImage`): Proton is then tried first (Proton Experimental when
+  several are there), with Wine as the fallback when there is none, and the log says `with Proton (...)`. For play
+  on Linux that does not depend on Wine, build the port from your own copy (`bash tools/regen.sh`,
+  `tools/build-linux.sh`).
 - SDL2 from the build machine, with the helper libraries SDL2 links that a desktop can lack (libdecor, the X11
   extension libraries, libwayland-egl/cursor, libxkbcommon), is bundled into the AppImage;
   `LINUXDEPLOY=/path/to/linuxdeploy` lets linuxdeploy bundle the rest. `appimagetool` makes the file, and
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.19.2-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.19.2-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.19.3-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.19.3-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
 own `sh3.exe` through Wine or Proton, or says there is none. CI builds it, unpacks it and runs a smoke test on a
 virtual display (`tests/linux_smoke.sh`: finding the game folder, remembering it, the same from inside the
-AppImage, and Play through a stand-in Wine - `--stop` ending a stand-in game that hangs on the warning screen, and
-`savedata/disp.ini` restored after the stop) with a stub `sh3.exe`; it has not been played with the real game or a
-real Wine, because there is no Linux machine in front of this project and no game copy. Say how it went on the
-Discord.
+AppImage, and Play through a stand-in Wine - `--stop` ending a stand-in game that hangs on the warning screen,
+`savedata/disp.ini` restored after the stop, the stop key (Ctrl+Alt+End is grabbed; Ctrl+Alt+Home from `sh3.ini`
+is sent the way a keyboard sends it and ends the game) and Options > Skip intro's empty `data/movie/op.000` put
+back after the stop) with a stub `sh3.exe`; it has not been played with the real game or a real Wine, because
+there is no Linux machine in front of this project and no game copy. Say how it went on the Discord.
 
 ## macOS
 
-The release page has `sh3-pc-1.19.2-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
+The release page has `sh3-pc-1.19.3-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
 Windows and Linux get - Resolution, Window, Game threads, Widescreen, Filter and Camera, **Game folder**, Mods and
 Credits, with the game's own menu sounds. It is the launcher only, like the other release files: the game's code is
 recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3 (`glClipControl`, GLSL 4.30) where macOS
@@ -603,7 +636,7 @@ through Wine instead.
 
 1. Install Wine for macOS (`brew install --cask wine-stable`, or Wine Devel / Wine Staging); a `wine`, `wine64` or
    `wine-stable` on `PATH` is used too.
-2. Unzip `sh3-pc-1.19.2-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
+2. Unzip `sh3-pc-1.19.3-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
    notarized: the first time, right-click the app and choose **Open**, or clear the quarantine flag with
    `xattr -dr com.apple.quarantine sh3-pc.app`.
 3. Start it: a game folder beside `sh3-pc.app` is found without asking; otherwise the first run asks for the game
@@ -622,7 +655,7 @@ To build it on a Mac: `brew install sdl2 cmake`, then
 
 ```sh
 bash tools/build-macos.sh          # -> build/macos/sh3 (the launcher; -DLAUNCHER_ONLY=ON, no game code)
-bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.2-macOS-arm64.zip
+bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.3-macOS-arm64.zip
 ```
 
 `tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
@@ -732,11 +765,14 @@ Windows layer does differently, are in [docs/BUILD-WINDOWS.md](docs/BUILD-WINDOW
 `tests/` holds the checks that need no game files, and one command runs all of them:
 
 ```sh
-bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, ini, camera and graphics mod, watchdog, play
+bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, ini, stop_key, mods, watchdog, menu and play
 ```
 
 - `modes_test.c`: the display-mode list the game is offered.
-- `ini_test.c`: `rt_ini_set` on a real `sh3.ini` (the file the port rewrites on the player's disk).
+- `ini_test.c`: `rt_ini_set` and `rt_ini_get` on a real `sh3.ini` (the file the port rewrites on the player's
+  disk).
+- `stopkey_test.c`: `stop_key=` in `sh3.ini`: the combinations taken (modifiers, keys, `off`, what is refused),
+  the names the log and Options use, and the X11 keysym names the Linux launcher hands the X server.
 - `watchdog_test.c`: the Ctrl+Alt+End watcher, using its own binary as the stub game.
 - `play_e2e.sh`: the launcher's **Play** row end to end. `tests/stub_game.c` stands in for the copy's `sh3.exe` and
   empties `savedata/disp.ini` at start like the 2003 game, scripted keys walk the real menu, and the run passes
@@ -769,7 +805,13 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   and **Play** through a stand-in Wine whose game empties `disp.ini` and waits like the 2003 one at its warning
   screen - `--stop` ends it, a second run with `SH3_RUNNER=proton` uses a stand-in Steam Proton and ends with
   SIGTERM to the launcher, the launcher exits 0 each time, and the settings are back in `disp.ini`, restored
-  before Play too when the run starts from an empty one.
+  before Play too when the run starts from an empty one. The stop key is checked too: Ctrl+Alt+End is grabbed on
+  the X display, Ctrl+Alt+Home from `sh3.ini` is sent the way a keyboard sends it (`tests/x11_key.py`, the X test
+  extension; skipped where that library is not installed) and ends the game, `stop_key=off` grabs nothing and an
+  unknown value falls back to Ctrl+Alt+End. **Options > Skip intro** is checked against a stub
+  `data/movie/op.000`: the game sees an empty file while Play runs and the original is back after the stop,
+  `skip_intro=0` leaves the movie alone, and a launcher killed with `kill -9` leaves the original in the keep
+  file for the next Play to put back.
 - `macos_smoke.sh`: the macOS launcher on a Mac (CI's macOS runner), with a stand-in `osascript` folder dialog, a
   stand-in Wine and stub game folders: found, picked and remembered game folders, a refused folder, a wrapper
   folder, the app bundle beside a game folder, and **Play**.

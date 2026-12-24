@@ -58,3 +58,33 @@ void rt_ini_set(const char *key, const char *val) {
     for (int i = 0; i < n; i++) { fputs(lines[i], f); free(lines[i]); }
     fclose(f);
 }
+
+/* The value of key= in sh3.ini, the last line that sets it: the blanks around it and a ; comment after it
+ * are dropped. 1 when the key is there; val[0] is empty when it is not. Comment lines are not keys. */
+int rt_ini_get(const char *key, char *val, size_t n) {
+    FILE *f = fopen(rt_ini_path(), "r");
+    char line[288];
+    int found = 0;
+    if (n) val[0] = 0;
+    while (f && fgets(line, sizeof line, f)) {
+        const char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '#' || *p == ';') continue;
+        if (!sets_key(p, key)) continue;
+        while (*p && *p != '=') p++;
+        if (!*p) continue;
+        p++;
+        while (*p == ' ' || *p == '\t') p++;
+        const char *e = p + strcspn(p, ";");
+        while (e > p && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) e--;
+        size_t l = (size_t)(e - p);
+        if (n) {
+            if (l >= n) l = n - 1;
+            memcpy(val, p, l);
+            val[l] = 0;
+        }
+        found = 1;
+    }
+    if (f) fclose(f);
+    return found;
+}

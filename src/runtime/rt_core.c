@@ -3,6 +3,7 @@
 #include "win_platform.h"  /* before the CRT-only headers, see win_platform.h */
 #endif
 #include "rt.h"
+#include "stopkey.h"  /* stop_key= in sh3.ini: the combinations, their names (stopkey.c) */
 #include "rl_achievements.h"  /* Recomp Achievements (third_party/recomp_achievements) */
 #include "../d3d8/updater.h"   /* PORT_VERSION: the version reported to RecompLauncher */
 #include "../mods/mods.h"
@@ -30,6 +31,11 @@
 #include <signal.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>  /* clock_gettime: how long the copy's own game ran (play_through) */
+#ifdef __linux__
+#include <dlfcn.h>  /* libX11 at run time: the stop key (stop_key_grab) is not a link dependency */
+#include <poll.h>
+#endif
 #endif
 #ifdef _WIN32
 #include <shellapi.h>  /* ShellExecute: the PCSX2 page */
@@ -1274,6 +1280,7 @@ static int in_path(const char *name, char *out, size_t n) {
  * screen. */
 static volatile sig_atomic_t wait_game;
 static volatile sig_atomic_t wait_stopped;
+static int wait_by_key;  /* the stop key ended the game: what play_through logs after the run */
 
 static void wait_stop_signal(int sig) {
     (void)sig;
@@ -1281,17 +1288,191 @@ static void wait_stop_signal(int sig) {
     if (wait_game > 0) kill(-(pid_t)wait_game, SIGTERM);
 }
 
+#ifdef __linux__
+/* ---- the stop key on X11: Options > Stop key, Ctrl+Alt+End by default -------------------------------------
+ * The 2003 game under Wine can hang at its warning screen and leave no way to close it; the launcher stays up
+ * for as long as the game runs, and while it waits it holds the stop key grabbed on the X display (XGrabKey).
+ * A grabbed key goes to the grabbing program whatever window has the focus, so the combination reaches the
+ * launcher even while the hung game's window is the one in front. Wine's windows are X11 windows (also on a
+ * Wayland desktop, through XWayland), so the grab is expected to work while a Wine window has the focus; with no X display
+ * at all - or a Wine that talks to Wayland directly - there is nothing to grab and the log says so. libX11 is
+ * opened with dlopen and is not a link dependency: a desktop without it starts the game without the key, and
+ * --stop from a terminal still works. */
+typedef struct RtXDpy RtXDpy;
+typedef struct {  /* the fields of XErrorEvent read here */
+    int type;
+    int pad;
+    RtXDpy *display;
+    unsigned long resourceid, serial;
+    unsigned char error_code, request_code, minor_code;
+} RtXError;
+typedef int (*RtXErrFn)(RtXDpy *, RtXError *);
+
+static RtXDpy *x_dpy;
+static RtXErrFn x_prev_err;
+static int x_err_ours, x_error, x_stop_kc;
+static unsigned x_stop_mask;
+static char x_stop_label[64];
+
+static RtXDpy *(*x_open_display)(const char *);
+static int (*x_close_display)(RtXDpy *);
+static unsigned long (*x_string_to_keysym)(const char *);
+static unsigned char (*x_keysym_to_keycode)(RtXDpy *, unsigned long);
+static int (*x_grab_key)(RtXDpy *, int, unsigned, unsigned long, int, int, int);
+static void (*x_ungrab_key)(RtXDpy *, int, unsigned, unsigned long);
+static int (*x_next_event)(RtXDpy *, void *);
+static int (*x_pending)(RtXDpy *);
+static int (*x_sync)(RtXDpy *, int);
+static unsigned long (*x_default_root)(RtXDpy *);
+static int (*x_connection_number)(RtXDpy *);
+static RtXErrFn (*x_set_error_handler)(RtXErrFn);
+
+static int x_error_handler(RtXDpy *d, RtXError *ev) {
+    (void)d;
+    if (ev) x_error = ev->error_code;
+    return 0;  /* not fatal: a key another program already holds must not end the launcher */
+}
+
+static int x_load(void) {
+    void *h = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+    if (!h) h = dlopen("libX11.so", RTLD_NOW | RTLD_LOCAL);
+    if (!h) return 0;
+    *(void **)(&x_open_display) = dlsym(h, "XOpenDisplay");
+    *(void **)(&x_close_display) = dlsym(h, "XCloseDisplay");
+    *(void **)(&x_string_to_keysym) = dlsym(h, "XStringToKeysym");
+    *(void **)(&x_keysym_to_keycode) = dlsym(h, "XKeysymToKeycode");
+    *(void **)(&x_grab_key) = dlsym(h, "XGrabKey");
+    *(void **)(&x_ungrab_key) = dlsym(h, "XUngrabKey");
+    *(void **)(&x_next_event) = dlsym(h, "XNextEvent");
+    *(void **)(&x_pending) = dlsym(h, "XPending");
+    *(void **)(&x_sync) = dlsym(h, "XSync");
+    *(void **)(&x_default_root) = dlsym(h, "XDefaultRootWindow");
+    *(void **)(&x_connection_number) = dlsym(h, "XConnectionNumber");
+    *(void **)(&x_set_error_handler) = dlsym(h, "XSetErrorHandler");
+    return x_open_display && x_close_display && x_string_to_keysym && x_keysym_to_keycode && x_grab_key &&
+           x_ungrab_key && x_next_event && x_pending && x_sync && x_default_root && x_connection_number &&
+           x_set_error_handler;
+}
+
+static void stop_key_release(void) {
+    if (x_dpy) {
+        x_close_display(x_dpy);  /* the grab goes with the connection */
+        x_dpy = NULL;
+    }
+    if (x_err_ours) {
+        x_set_error_handler(x_prev_err);  /* SDL's own handler was there before: put it back */
+        x_err_ours = 0;
+    }
+}
+
+/* Grabs the key combination sh3.ini names (stop_key=); 1 when the stop key is held, and the log says what
+ * happened either way. */
+static int stop_key_grab(void) {
+    char spec[48], xn[8];
+    unsigned mods = 0;
+    int key = 0, kc, r;
+    if (!rt_ini_get("stop_key", spec, sizeof spec) || !spec[0]) snprintf(spec, sizeof spec, "%s", RT_STOP_DEFAULT);
+    r = rt_stop_key_parse(spec, &mods, &key);
+    if (r < 0) {
+        rt_log("launcher: stop_key=%s in sh3.ini is not understood: using %s", spec, RT_STOP_DEFAULT);
+        r = rt_stop_key_parse(RT_STOP_DEFAULT, &mods, &key);
+    }
+    if (r == 0) {
+        rt_log("launcher: stop key off (stop_key=off in sh3.ini): the game runs without it");
+        return 0;
+    }
+    rt_stop_key_name(mods, key, x_stop_label, sizeof x_stop_label);
+    if (!x_load()) {
+        rt_log("launcher: stop key %s: libX11 is not here, so the game runs without it", x_stop_label);
+        return 0;
+    }
+    x_dpy = x_open_display(NULL);
+    if (!x_dpy) {
+        rt_log("launcher: stop key %s: no X display, so the game runs without it", x_stop_label);
+        return 0;
+    }
+    rt_stop_key_xname(key, xn, sizeof xn);
+    kc = (int)x_keysym_to_keycode(x_dpy, x_string_to_keysym(xn));
+    if (!kc) {
+        rt_log("launcher: stop key %s is not on this keyboard, so the game runs without it", x_stop_label);
+        stop_key_release();
+        return 0;
+    }
+    unsigned m = 0;
+    if (mods & RT_STOP_CTRL) m |= 4;    /* ControlMask */
+    if (mods & RT_STOP_ALT) m |= 8;     /* Mod1Mask: Alt on the usual layouts */
+    if (mods & RT_STOP_SHIFT) m |= 1;   /* ShiftMask */
+    if (mods & RT_STOP_SUPER) m |= 64;  /* Mod4Mask: Super */
+    static const unsigned locks[4] = {0, 2, 16, 18};  /* neither, CapsLock, NumLock, both */
+    unsigned long root = x_default_root(x_dpy);
+    x_error = 0;
+    x_prev_err = x_set_error_handler(x_error_handler);
+    x_err_ours = 1;
+    for (int i = 0; i < 4; i++) x_grab_key(x_dpy, kc, m | locks[i], root, 0, 1, 1);
+    x_sync(x_dpy, 0);
+    if (x_error) {
+        /* BadAccess: another program (the desktop's own shortcut, usually) already holds the combination. */
+        for (int i = 0; i < 4; i++) x_ungrab_key(x_dpy, kc, m | locks[i], root);
+        x_sync(x_dpy, 0);
+        stop_key_release();
+        rt_log("launcher: stop key %s belongs to another program, so the game runs without it", x_stop_label);
+        return 0;
+    }
+    x_stop_kc = kc;
+    x_stop_mask = m;
+    rt_log("launcher: stop key %s ends the game if it stops answering", x_stop_label);
+    return 1;
+}
+
+/* Waits up to ms milliseconds for the stop key; 1 when it was pressed. The other X events on the connection
+ * (the key's release, keyboard map notices) are read and dropped. */
+static int stop_key_poll(int ms) {
+    if (!x_dpy) return 0;
+    if (!x_pending(x_dpy)) {
+        struct pollfd pfd;
+        pfd.fd = x_connection_number(x_dpy);
+        pfd.events = POLLIN;
+        pfd.revents = 0;
+        if (poll(&pfd, 1, ms) <= 0) return 0;
+    }
+    union {
+        long pad[24];  /* XEvent: 24 longs on 64-bit Xlib */
+        struct {
+            int type, pad0;
+            unsigned long serial;
+            int send_event, pad1;
+            RtXDpy *display;
+            unsigned long window, root, subwindow, time;
+            int x, y, x_root, y_root;
+            unsigned state, keycode;
+            int same_screen;
+        } key;
+    } ev;
+    while (x_pending(x_dpy)) {
+        x_next_event(x_dpy, &ev);
+        if (ev.key.type == 2 && (int)ev.key.keycode == x_stop_kc &&
+            (ev.key.state & ~(unsigned)(2 | 16)) == x_stop_mask) {
+            stop_key_release();
+            return 1;
+        }
+    }
+    return 0;
+}
+#endif /* __linux__ */
+
 /* A program and its arguments, run from cwd, waited for: its exit code, or -1 when it could not start. Each child
  * gets a process group of its own. game=1 is the copy's own sh3.exe: its group is recorded in game.pid, the
  * launcher's signals end it, and a stop signal gets the group SIGTERM, then SIGKILL after two seconds, since a
  * hung game does not answer the first. `--stop` (stop_game below) ends the same group from another terminal. The
- * handlers go in before fork(), so Ctrl+C or a closed terminal in that gap still ends the child. */
+ * handlers go in before fork(), so Ctrl+C or a closed terminal in that gap still ends the child. On Linux the stop
+ * key is grabbed for the run (stop_key_grab above) and a press ends the game the same way. */
 static int run_wait(char *const argv[], const char *cwd, int game) {
     struct sigaction sa, old_int, old_term, old_hup;
     char pidfile[1200] = "", dir[700];
-    int have_pidfile = 0, have_sig = 0;
+    int have_pidfile = 0, have_sig = 0, key_watch = 0;
     if (game) {
         wait_stopped = 0;
+        wait_by_key = 0;
         memset(&sa, 0, sizeof sa);
         sa.sa_handler = wait_stop_signal;
         sigemptyset(&sa.sa_mask);
@@ -1328,28 +1509,47 @@ static int run_wait(char *const argv[], const char *cwd, int game) {
         }
         rt_log("launcher: game process id %ld; to stop a hung game run this launcher with --stop (or kill -9 -%ld)",
                (long)p, (long)p);
+#ifdef __linux__
+        key_watch = stop_key_grab();  /* after the fork, with the signal handlers already in place */
+#endif
     }
-    int st = 0;
+    int st = 0, stop = 0;
     for (;;) {
-        pid_t r = waitpid(p, &st, wait_stopped ? WNOHANG : 0);
+        /* A game run polls: waitpid does not block while the stop key is held or a stop signal has come, and
+         * the wait between polls is where the stop key is listened for. Without either, or without a game,
+         * waitpid blocks until the child ends or a signal interrupts it. */
+        pid_t r = waitpid(p, &st, (game && (key_watch || wait_stopped || stop)) ? WNOHANG : 0);
         if (r == p) break;
         if (r < 0) {
             if (errno == EINTR) continue;
             st = 0;
             break;
         }
-        /* r == 0: a stop signal came (a signal in the gap after fork() was not sent on by the handler yet):
-         * SIGTERM, two seconds for the group to go, then SIGKILL, reaping the child here. */
-        kill(-p, SIGTERM);
-        for (int i = 0; i < 20 && waitpid(p, &st, WNOHANG) == 0; i++) usleep(100000);
-        if (waitpid(p, &st, WNOHANG) == 0) {
-            kill(-p, SIGKILL);
-            while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
+        if (wait_stopped) stop = 1;
+#ifdef __linux__
+        if (!stop && key_watch && stop_key_poll(100)) {
+            stop = 1;
+            wait_by_key = 1;
+            rt_log("launcher: stop key %s pressed: ending the game", x_stop_label);
         }
-        break;
+#endif
+        if (stop) {
+            /* A stop signal (one in the gap after fork() was not sent on by the handler yet) or the stop key:
+             * SIGTERM, two seconds for the group to go, then SIGKILL, reaping the child here. */
+            kill(-p, SIGTERM);
+            for (int i = 0; i < 20 && waitpid(p, &st, WNOHANG) == 0; i++) usleep(100000);
+            if (waitpid(p, &st, WNOHANG) == 0) {
+                kill(-p, SIGKILL);
+                while (waitpid(p, &st, 0) < 0 && errno == EINTR) {}
+            }
+            break;
+        }
     }
+#ifdef __linux__
+    if (key_watch) stop_key_release();  /* nothing left to listen for: the grab goes back */
+#endif
     if (have_sig) {
-        if (wait_stopped) kill(-p, SIGKILL);  /* stragglers a stopped Wine game left in its group */
+        if (wait_stopped || wait_by_key) kill(-p, SIGKILL);  /* stragglers a stopped Wine game left in its group */
         wait_game = 0;
         sigaction(SIGINT, &old_int, NULL);
         sigaction(SIGTERM, &old_term, NULL);
@@ -2188,15 +2388,164 @@ static void disp_check_modes(void) {
 #endif /* _WIN32: savedata/disp.ini's fullscreen size against the display */
 
 #ifndef _WIN32
+#ifdef __linux__
+/* ---- Options > Skip intro: the opening movie, data/movie/op.000 ------------------------------------------
+ * The 2003 sh3.exe plays its movies through Windows' DirectShow, and under Wine that is where the game hangs:
+ * it stays on its warning screen just before the opening movie (players reported the same hang on Windows with
+ * a broken codec pack). The known way past it is the game's own handling of an empty movie file: a zero-byte
+ * data/movie/op.000 is skipped, which is what the community's intro-skip files do (PCGamingWiki, "Silent Hill 3
+ * intro skip"). With Skip intro on (the default on Linux), the launcher keeps the player's op.000 in its
+ * settings folder while Play runs and leaves an empty file in its place; the original is put back after Play,
+ * and before the next Play if the launcher was killed or the power went. Only op.000 is touched. skip_intro=0
+ * in sh3.ini (Options > Skip intro: Off) leaves the movie alone. */
+static int copy_bytes(const char *src, const char *dst) {
+    FILE *in = fopen(src, "rb");
+    if (!in) return 0;
+    FILE *out = fopen(dst, "wb");
+    if (!out) { fclose(in); return 0; }
+    char buf[8192];
+    size_t n;
+    int ok = 1;
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0)
+        if (fwrite(buf, 1, n, out) != n) { ok = 0; break; }
+    fclose(in);
+    if (fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+/* data/movie/op.000 under the game folder, whatever case the folders and the file are spelled in on disk (a
+ * copy made on Windows can say DATA, or OP.000); 1 and the path in out when there is one. */
+static int movie_op_path(char *out, size_t n) {
+    char d[300], m[300], f[300], dir[700];
+    if (!rt_game_dir[0]) return 0;
+    if (!find_entry_ci(rt_game_dir, "data", d, sizeof d)) return 0;
+    snprintf(dir, sizeof dir, "%s/%s", rt_game_dir, d);
+    if (!find_entry_ci(dir, "movie", m, sizeof m)) return 0;
+    snprintf(dir, sizeof dir, "%s/%s/%s", rt_game_dir, d, m);
+    if (!find_entry_ci(dir, "op.000", f, sizeof f)) return 0;
+    snprintf(out, n, "%s/%s/%s/%s", rt_game_dir, d, m, f);
+    return 1;
+}
+
+/* Where the player's op.000 is kept while it is emptied: the launcher's settings folder, one file per game
+ * folder (as disp.ini's kept copy is). */
+static int movie_keep_path(char *keep, size_t n) {
+    char dir[700];
+    if (!rt_game_dir[0] || !launcher_data_dir(dir, sizeof dir)) return 0;
+    uint32_t h = 2166136261u;
+    for (const unsigned char *p = (const unsigned char *)rt_game_dir; *p; p++) h = (h ^ *p) * 16777619u;
+    snprintf(keep, n, "%s/movie-%08x.000.keep", dir, (unsigned)h);
+    return 1;
+}
+
+/* Skip intro: on unless sh3.ini turns it off (skip_intro=0, off, false or no). */
+static int skip_intro_on(void) {
+    char v[16];
+    if (!rt_ini_get("skip_intro", v, sizeof v)) return 1;
+    return strcmp(v, "0") != 0 && strcasecmp(v, "off") != 0 && strcasecmp(v, "false") != 0 && strcasecmp(v, "no") != 0;
+}
+
+/* Before Play: keep the player's op.000 and empty the game's file when Skip intro is on; when it is off, put
+ * back an original a killed earlier Play left in the keep file. After Play: put the original back. */
+static void movie_skip(int before) {
+    char path[1200], keep[1200];
+    stat_t st, kst;
+    const char *shown = "";
+    int keep_ok = movie_keep_path(keep, sizeof keep), have, kept;
+    have = movie_op_path(path, sizeof path) && stat(path, &st) == 0 && !S_ISDIR(st.st_mode);
+    if (have) shown = path + strlen(rt_game_dir) + 1;
+    kept = keep_ok && stat(keep, &kst) == 0 && !S_ISDIR(kst.st_mode);
+    if (before) {
+        if (!have) {  /* no opening movie in this game folder: nothing to skip and nothing kept */
+            if (kept) remove(keep);
+            return;
+        }
+        if (kept && st.st_size > 0 && st.st_size != kst.st_size) {
+            /* A restore cut short (killed launcher, power cut) left the file different from the kept original:
+             * the keep file is the original and must not be copied over with the cut file. Put it back first. */
+            if (!copy_bytes(keep, path)) {
+                rt_log("launcher: skip intro: %s could not be put back; the original is in %s", shown, keep);
+                return;
+            }
+            remove(keep);
+            kept = 0;
+            rt_log("launcher: skip intro: put the original %s back", shown);
+            if (stat(path, &st) != 0) return;
+        }
+        if (!skip_intro_on()) {
+            if (kept && st.st_size == 0) {  /* a killed Play left the movie empty: put the original back */
+                if (copy_bytes(keep, path)) {
+                    remove(keep);
+                    rt_log("launcher: skip intro is off: put the original %s back", shown);
+                } else
+                    rt_log("launcher: skip intro is off: %s could not be put back (the original is in %s)", shown, keep);
+            } else if (kept)
+                remove(keep);
+            return;
+        }
+        if (st.st_size > 0) {
+            if (!keep_ok || !copy_bytes(path, keep)) {
+                rt_log("launcher: skip intro: %s could not be kept, so the movie was not skipped", shown);
+                return;
+            }
+            FILE *f = fopen(path, "wb");
+            if (!f || fclose(f) != 0) {
+                remove(keep);
+                rt_log("launcher: skip intro: %s could not be emptied, so the movie was not skipped", shown);
+                return;
+            }
+            rt_log("launcher: skip intro: %s is empty for this run; the original is kept and put back after Play", shown);
+        }
+        /* Already empty: a killed earlier Play left it so, and the kept original goes back after this run; or
+         * the player made the game's own intro skip, and there is nothing kept to put back. */
+        return;
+    }
+    if (!kept) return;
+    if (have && st.st_size == 0) {
+        if (copy_bytes(keep, path)) {
+            remove(keep);
+            rt_log("launcher: skip intro: put the original %s back", shown);
+        } else
+            rt_log("launcher: skip intro: %s could not be put back; the original is in %s", shown, keep);
+    } else
+        remove(keep);  /* the file is not the empty one this run made: the kept copy is not needed */
+}
+#endif /* __linux__ */
+
 /* Starts the copy's own sh3.exe with runner from here and waits for it, with the game's display settings kept
- * around the run: 1, Play is done then. argv is the runner's command line: {wine, exe} or {proton, run, exe}. */
+ * around the run: 1, Play is done then. argv is the runner's command line: {wine, exe} or {proton, run, exe}.
+ * On Linux the stop key is grabbed while the wait runs (run_wait), Options > Skip intro empties the opening
+ * movie for the run, and the log says how long the game ran and how it ended. */
+static double now_mono(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
 static int play_through(const char *runner, char **argv, const char *exe, int proton) {
     if (proton) rt_log("launcher: starting the copy's own %s with Proton (%s)", exe, runner);
     else rt_log("launcher: starting the copy's own %s with %s", exe, runner);
     rt_window_hide();
     saves_sync(1);
     disp_keep();
-    run_wait(argv, rt_game_dir, 1);
+#ifdef __linux__
+    movie_skip(1);
+#endif
+    double t0 = now_mono();
+    int code = run_wait(argv, rt_game_dir, 1);
+    double secs = now_mono() - t0;
+    if (!(secs > 0)) secs = 0;
+#ifdef __linux__
+    movie_skip(0);
+#endif
+    /* How long the 2003 game ran and how it ended: in a report of a hang at its warning screen this says how
+     * many seconds it sat there before the stop key, a signal or --stop ended it. */
+    if (wait_by_key)
+        rt_log("launcher: the copy's own sh3.exe ran %.1f s, then the stop key ended it", secs);
+    else if (wait_stopped)
+        rt_log("launcher: the copy's own sh3.exe ran %.1f s, then a signal ended it", secs);
+    else
+        rt_log("launcher: the copy's own sh3.exe ran %.1f s and ended (exit status %d)", secs, code);
     disp_keep();
     saves_sync(0);
     return 1;

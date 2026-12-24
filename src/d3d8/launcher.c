@@ -260,6 +260,16 @@ static Opt opts[] = {
     {"Widescreen", "widescreen", {"1", "0"}, {"On", "Off"}},
     {"Filter", "filter", {"0", "1", "2"}, {"Off", "CRT", "VHS"}},
     {"Camera", "camera", {"off", "ots", "first"}, {"Off", "Over the shoulder", "First person"}},
+#ifdef __linux__
+    /* The two settings of the 2003 game under Wine on Linux (rt_core.c). Stop key: the key combination the
+     * launcher holds grabbed on the X display while the game runs, and that ends the game when it stops
+     * answering (stopkey.h has the names; any combination can be written into sh3.ini by hand). Skip intro:
+     * the opening movie data/movie/op.000 is emptied for the run and put back after, the known way past the
+     * warning screen the 2003 game hangs on under Wine when its DirectShow player starts that movie. */
+    {"Stop key", "stop_key", {"ctrl+alt+end", "ctrl+alt+home", "ctrl+alt+f12", "ctrl+alt+pause", "off"},
+     {"Ctrl+Alt+End", "Ctrl+Alt+Home", "Ctrl+Alt+F12", "Ctrl+Alt+Pause", "Off"}},
+    {"Skip intro", "skip_intro", {"1", "0"}, {"On", "Off"}},
+#endif
 #ifdef _WIN32
     /* The camera the retail sh3.exe gets, which camera= above cannot reach: ZealotTormunds' camera mod, the
      * player's own copy of it, staged by the row. See cam_mod.h. */
@@ -919,6 +929,20 @@ static void options(void) {
 #ifndef __SWITCH__
         /* The window changes as the row is picked, so the choice is seen before the game starts. */
         if (sel == OPT_WINDOW && o && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) apply_window_opt();
+#endif
+#ifdef __linux__
+        /* Stop key and Skip intro: what the rows do, for a player who has not read the README. */
+        if (o && !strcmp(o->key, "stop_key") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            row_note = strcmp(opt_name(o), "Off")
+                           ? "Held while the game runs; press it to end a game that stops answering"
+                           : "Off: --stop from a terminal still ends a hung game";
+            rt_log("launcher: %s", row_note);
+        }
+        if (o && !strcmp(o->key, "skip_intro") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            row_note = o->cur == 0 ? "Opening movie emptied while Play runs; the original is put back after"
+                                   : "Opening movie plays as the game wrote it";
+            rt_log("launcher: %s", row_note);
+        }
 #endif
 #ifdef _WIN32
         /* Both rows pick, then share the rest: rt_game_path decides what the path is and owns the wording for

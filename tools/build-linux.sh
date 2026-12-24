@@ -10,6 +10,7 @@ set -eu
 cd "$(dirname "$0")/.." || exit 1
 BUILD=${BUILD:-build/linux}
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+CMAKE=${CMAKE:-cmake}
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 is not installed: $2"; exit 1; }; }
 need cmake "install CMake (cmake on Debian, cmake on Fedora)"
