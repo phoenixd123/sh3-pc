@@ -1,5 +1,55 @@
 # Changelog
 
+## 1.20.0 - Better controller sticks, Discord Rich Presence, and Flatpak packaging
+
+Three things from the same request: the in-game gamepad, a Discord Rich Presence setting that stages tenus69's
+mod, and a Flatpak build of the Linux launcher.
+
+- **Controller: radial stick dead zone and rescale (in game and in the launcher's menus).** SDL reports a stick
+  axis as -32768..32767, and a real pad's stick neither rests at exactly 0 (drift of a few hundred counts walks
+  Heather on her own) nor reaches the edge of the range on most pads. The DirectInput bridge
+  (`src/win32/dinput.c`) now passes the left and right sticks through `src/win32/pad_math.h`: a radial dead zone
+  of 8000 counts (about a quarter of the travel, the Xbox XInput default) and the remaining travel stretched back
+  out to the full range the game asked for. The dead zone is a circle, so a diagonal push is dead at the same
+  distance as a straight one and has the same length (a square dead zone lets diagonal motion go sqrt(2) times as
+  fast, and a per-axis one leaves a square hole). The launcher's menu stick uses the same shaping with a
+  half-travel threshold. LT and RT count as pressed past about a third of the pull (12000 of 32767, was 16000),
+  so the triggers answer sooner. Everything the bridge already had stays: hot-plug while playing, the D-pad, all
+  12 buttons, rumble through `SDL_GameControllerRumble`, the pad's DirectInput objects and force feedback
+  effects. `tests/pad_test.c` checks the shaping without a pad. **The shaping was not tried on a physical pad
+  here**: it is checked by the unit test and the Windows launcher build only.
+- **Options > Discord Rich Presence (`discord_rpc=` in `sh3.ini`): tenus69's Silent Hill 3 Discord Rich
+  Presence, staged beside `sh3.exe`.** The mod is an ASI plugin for the retail 32-bit `sh3.exe` (Nexus mod 85,
+  ASI edition: `SH3RichPresence.asi`, Ultimate ASI Loader's `dinput8.dll`, `discord-rpc.dll`); it is not in this
+  repository and nothing downloads or bundles it. The player drops the mod's `.zip` on the launcher window and the
+  launcher unpacks it into `mods/discord-rpc/` (a wrapper folder stripped, Mac junk skipped, a newer drop replaces
+  the old files); unpacking it there by hand works too. The new row shows what the folder holds
+  (`SH3RichPresence.asi + dinput8.dll`, `SH3RichPresence.asi only`, `dinput8.dll only`, `no SH3RichPresence.asi`,
+  `nothing in mods/`) and **On** copies the files beside `sh3.exe`, keeping anything they replace as
+  `<name>.sh3-pc-backup` (a `dinput8.dll` from another ASI mod, for one) and listing what it copied in
+  `discord-rpc.staged`. **Off** deletes what was copied and puts those backups back. A folder without
+  `SH3RichPresence.asi` is refused with a sentence naming the file. `recomplauncher.json` has the setting too.
+  It works with **Play on Windows only**: the mod runs inside the 2003 `sh3.exe` that Play starts; the port's own
+  recompiled game is 64-bit and never loads it. **Not tested with Discord or the real game**: no copy of the mod,
+  the game or Discord is here; the staging, the drop, the row and the setting are checked on a fake game folder
+  by `tests/rpc_mod_test.c` and `tests/discord_rpc_e2e.sh`.
+- **Flatpak packaging for the Linux launcher.** `flatpak/org.phoenixd123.sh3pc.yml` builds SDL2 2.30.9 from its
+  release tarball and the launcher-only Linux port on `org.freedesktop.Platform//23.08`, with a desktop entry, an
+  AppStream metainfo file and the icon; `tools/make-flatpak.sh` builds it with `flatpak-builder` into
+  `dist/sh3-pc-1.20.0-Linux-x64.flatpak`. `flatpak/flatpak.yml` is the GitHub Actions workflow that builds and
+  uploads the bundle; it sits beside the manifest because the token used for this release could not add files
+  under `.github/workflows/` (no `workflow` scope): copy it to `.github/workflows/flatpak.yml` to turn it on.
+  `tests/flatpak_check.sh` checks the manifest, the desktop entry, the metainfo and the versions without
+  flatpak-builder. **No `.flatpak` asset is attached to this release**: there is no Linux machine, flatpak or WSL
+  here, so the bundle was not built; build it with the script on a Linux PC. Inside the Flatpak sandbox the
+  launcher can read your home folder and mounted drives and has the network, sound, Wayland/X11 and the gamepads,
+  but Wine and Proton from the host are not part of the sandbox, so Play through Wine on Linux is expected to need
+  the AppImage or the tarball. The Flatpak was not built or run here.
+- **Tests and docs**: `tests/pad_test.c`, `tests/rpc_mod_test.c`, `tests/discord_rpc_e2e.sh` and
+  `tests/flatpak_check.sh` are new in `tests/run.sh`; `tests/modernized_e2e.sh` adds one Down for the new row
+  above its own. README (controller, Discord Rich Presence, Flatpak, Settings, RecompLauncher, Features),
+  `dist/README.txt`, MODDING.md and CREDITS.md describe them. Release files are now `sh3-pc-1.20.0-*`.
+
 ## 1.19.5 - Merry Christmas: snow and a MERRY CHRISTMAS greeting in the launcher
 
 It is Christmas Day, and the launcher has a small present for December 24 and 25. Nothing in the game or in

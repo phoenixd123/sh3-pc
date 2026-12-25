@@ -16,7 +16,7 @@
 # https://github.com/AppImage/appimagetool/releases
 set -eu
 cd "$(dirname "$0")/.." || exit 1
-VERSION=${VERSION:-1.19.5}
+VERSION=${VERSION:-1.20.0}
 BIN=${BIN:-build/linux/sh3}
 APPDIR=${APPDIR:-build/AppDir}
 OUT=${OUT:-dist/sh3-pc-$VERSION-Linux-x64.AppImage}

@@ -28,7 +28,8 @@
         "cores": "3",
         "widescreen": "1",
         "filter": "0",
-        "camera": "off"
+        "camera": "off",
+        "discord_rpc": "0"
       }
     }
   ],
@@ -112,6 +113,16 @@
         { "label": "First person", "set": { "camera": "first" } }
       ],
       "defaults": { "camera": "off" }
+    },
+    {
+      "id": "discord_rpc",
+      "label": "Discord Rich Presence",
+      "help": "Shows the game and the area you are in on Discord while you play, through tenus69's SH3 Rich Presence mod (Windows: it runs inside the 2003 sh3.exe that Play starts). Download the mod's ASI .zip and drop it on the launcher window, or unpack it into mods/discord-rpc/, then turn this On.",
+      "choices": [
+        { "label": "Off", "set": { "discord_rpc": "0" } },
+        { "label": "On", "set": { "discord_rpc": "1" } }
+      ],
+      "defaults": { "discord_rpc": "0" }
     }
   ]
 }

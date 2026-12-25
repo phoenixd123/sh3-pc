@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.19.5</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.20.0</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -161,7 +161,13 @@ fix instead.
 - **Widescreen**, with a switch: 16:9 at 1280x720 by default, 1920x1080 for docked play, or the original 4:3
   (`widescreen=0` in `sh3.ini`, or Options > Widescreen). ThirteenAG's WidescreenFix, ported. The camera widens in gameplay, cutscenes keep their framing without the
   letterbox, and menus and HUD stay in a centered 4:3 area.
-- **Controller**: Nintendo's layout (A confirms, B cancels), remappable in Options > Button Config.
+- **Controller**: SDL2 gamepad (Xbox, PlayStation, Nintendo and generic pads) in the game and in the launcher's
+  menus: left stick or D-pad moves, the right stick is the camera, X A B Y, LB/RB, analog LT/RT, Back/Start and
+  the stick clicks. The sticks get a radial dead zone (drift around the center reads as 0) and the rest of the
+  travel is stretched back to full scale, so the first movement is smooth and a diagonal push is no longer than a
+  straight one (in the launcher's menus too); LT and RT count as pressed past about a third of the pull; pads
+  hot-plug while playing and force feedback rumbles them. Nintendo's layout (A confirms, B cancels), remappable in
+  Options > Button Config.
 - **Shader cache**: shaders are compiled once and kept on the SD card, so areas only stutter the first time.
 - **Linux**: the port builds for x86-64 with `tools/build-linux.sh`, and `tools/make-appimage.sh` packs it into
   one file ([Linux and AppImage](#linux-and-appimage)); Windows x86-64 has its own page
@@ -430,6 +436,33 @@ The fix and the camera mod above are both a `d3d8.dll`, so only one can sit besi
 while the other is staged says to turn that one off first, instead of copying one over the other. A retail
 `sh3.exe` loads the fix and the pack as the game starts, so Play after setting the row.
 
+### Discord Rich Presence, for the copy's own game
+
+**Options > Discord Rich Presence** stages [tenus69's Silent Hill 3 Discord Rich Presence
+(SH3RichPresence)](https://github.com/tenus69/SH3RichPresence) beside `sh3.exe`, so Discord shows the game and
+the area you are in while you play. The mod is the player's own download: nothing of it is in this repository,
+and the launcher does not download it.
+
+1. Get the mod's **ASI edition**, for the 2003 PC game: Nexus mod 85
+   ([nexusmods.com/silenthill3/mods/85](https://www.nexusmods.com/silenthill3/mods/85)) or the
+   [GitHub repository](https://github.com/tenus69/SH3RichPresence). It holds `SH3RichPresence.asi`, Ultimate ASI
+   Loader's `dinput8.dll` (which makes `sh3.exe` load the `.asi`) and `discord-rpc.dll`.
+2. Drop its `.zip` on the launcher window: it is unpacked into `mods/discord-rpc/` in the game folder, with a
+   folder the archive wraps its files in stripped and the junk a Mac zip leaves skipped. Unpacking the files into
+   `mods/discord-rpc/` by hand works too. A newer drop replaces the files from the one before it.
+3. Set **Options > Discord Rich Presence** to **On**. The files are copied beside `sh3.exe`; anything they
+   replace - a `dinput8.dll` from another ASI mod, for one - is kept as `<name>.sh3-pc-backup` and listed in
+   `discord-rpc.staged`. The row itself says what `mods/discord-rpc/` holds: `SH3RichPresence.asi + dinput8.dll`,
+   `SH3RichPresence.asi only` (no loader dll, so nothing loads), `dinput8.dll only` (no `.asi`) or
+   `no SH3RichPresence.asi`. A folder without the `.asi` is refused rather than staged.
+4. Play with the Discord desktop app running. The mod writes `SH3RichPresence.log` in the game folder.
+
+**Off** deletes what was copied and puts the game's own files back, so the switch is reversible. It works with
+**Play on Windows only**: SH3RichPresence runs inside the retail 32-bit `sh3.exe` that Play starts, and the
+port's own recompiled game is 64-bit and never loads a 32-bit ASI. **Not tested with Discord or the real game**:
+no copy of the mod, the game or Discord is here; the staging, the drop, the row and the setting are checked on a
+fake game folder by `tests/rpc_mod_test.c` and `tests/discord_rpc_e2e.sh`.
+
 ## Silent Hill 3 Modernized
 
 **Options > Silent Hill 3 Modernized** starts [Silent Hill 3
@@ -465,6 +498,9 @@ the row starts it as it is.
 | `filter=0` | a look over the whole frame: `0` off, `1` CRT (scanlines, warm tube, darker corners), `2` VHS (colour bleed, grain, slow roll) |
 | `texdump=1` | write every texture the game uploads to `texdump/`, for making a pack |
 | `autoupdate=1` | the launcher checks GitHub for a newer release when it starts (default; `0` only answers **Check for updates** in the menu). Windows only |
+| `cam_mod=1` | Windows: stages the camera mod from `mods/camera-mod/` beside `sh3.exe` (Options > Camera mod); `0` (default) puts the game's own files back |
+| `gfx_mod=1` | Windows: stages Steam006's PC Fix and a texture pack from `mods/pc-fix/` and `mods/texture-pack/` (Options > Graphics mod); `0` (default) puts the game's own files back |
+| `discord_rpc=1` | Windows: stages tenus69's SH3RichPresence (Discord Rich Presence) from `mods/discord-rpc/` beside `sh3.exe` (Options > Discord Rich Presence); `0` (default) puts the game's own files back. The port's own build ignores it |
 | `stop_key=ctrl+alt+end` | Linux, Play: the key that ends the 2003 game if it stops answering; the launcher holds it grabbed on the X display while the game runs (Options > Stop key). The row has `ctrl+alt+end`, `ctrl+alt+home`, `ctrl+alt+f12`, `ctrl+alt+pause` and `off`; in the file any of `ctrl`, `alt`, `shift`, `super` plus `end`, `home`, `insert`, `delete`, `pause`, `esc`, `f1`-`f12`, `a`-`z` or `0`-`9` works (at least one of Ctrl, Alt or Super), and `off` turns it off. The port's own build ignores it |
 | `skip_intro=1` | Linux, Play: on by default; `data/movie/op.000`, the 2003 game's opening movie, is emptied while Play runs and the original is put back after (Options > Skip intro). `0` plays the movie as the game wrote it. The port's own build ignores it |
 | `runner=auto` | Linux, Play: which program starts the copy's own `sh3.exe`. `auto` is Wine when one is installed (Steam's Proton otherwise); `proton` tries Proton first, with Wine as the fallback (Options > Runner; `SH3_RUNNER=proton` in the environment does the same for one run, and `SH3_RUNNER=wine` keeps Wine first for one run whatever the file says). Wine is looked for on `PATH` and at `/opt/wine-cachyos/bin/wine` (CachyOS's `wine-cachyos-opt`); Proton in the Steam folder and in `/usr/share/steam/compatibilitytools.d` (CachyOS's `proton-cachyos-native` and `proton-cachyos-slr`; the launcher prefers the native one, which needs no Steam runtime). The port's own build ignores it |
@@ -553,7 +589,7 @@ front of this project.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.19.5-Linux-x64.AppImage and dist/sh3-pc-1.19.5-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.20.0-Linux-x64.AppImage and dist/sh3-pc-1.20.0-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -573,7 +609,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.5-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.20.0-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`, or CachyOS's `/opt/wine-cachyos/bin/wine`), or through Steam's Proton when Wine is
   not there (the Steam folder, or a system-wide one such as CachyOS's `proton-cachyos-native` in
@@ -620,7 +656,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
 - **A hung Play can be stopped, and a stop keeps the game's settings**: the quickest way is the stop key above.
   The game also runs in a process group of its own; the launcher logs `launcher: game process id <n>` and keeps
   that group in `game.pid` in its settings folder while the game runs. From another terminal (the Super key opens
-  the desktop's launcher) run `./sh3-pc-1.19.5-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe`
+  the desktop's launcher) run `./sh3-pc-1.20.0-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe`
   in the system monitor; closing the terminal the launcher was started from, or `kill <launcher>`, ends the game
   too. The 2003 `sh3.exe` empties `savedata/disp.ini` when it starts and writes it again only on a clean exit, and
   shows "A crash occurred the last time the game was played. Using safe graphics options." when it finds it empty
@@ -643,7 +679,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   colour bars on it. The launcher does not change the Wine prefix. The log now also says how long the game ran and
   how it ended: `launcher: the copy's own sh3.exe ran 42.0 s, then the stop key ended it`. To try Proton while
   Wine is installed, set **Options > Runner** to **Proton first** (or start the launcher with `SH3_RUNNER=proton`,
-  `SH3_RUNNER=proton ./sh3-pc-1.19.5-Linux-x64.AppImage`): Proton is then tried first (Proton Experimental when
+  `SH3_RUNNER=proton ./sh3-pc-1.20.0-Linux-x64.AppImage`): Proton is then tried first (Proton Experimental when
   several are there, and CachyOS's `proton-cachyos-native` from `/usr/share/steam/compatibilitytools.d`), with Wine
   as the fallback when there is none, and the log says `with Proton (...)`. For play on Linux that does not depend
   on Wine, build the port from your own copy (`bash tools/regen.sh`, `tools/build-linux.sh`).
@@ -653,8 +689,28 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.19.5-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.19.5-Linux-x64.tar.gz`) on the
+**A Flatpak bundle** carries the same launcher-only Linux build:
+
+```sh
+bash tools/make-flatpak.sh                 # -> dist/sh3-pc-1.20.0-Linux-x64.flatpak
+```
+
+The manifest is `flatpak/org.phoenixd123.sh3pc.yml` (runtime `org.freedesktop.Platform//23.08`, SDL2 2.30.9 built
+from its release tarball, the launcher from this tree), with `flatpak/org.phoenixd123.sh3pc.desktop`, the
+AppStream metainfo `flatpak/org.phoenixd123.sh3pc.metainfo.xml` and `assets/icon.png`. It needs `flatpak`,
+`flatpak-builder` and the runtime and SDK (`flatpak install flathub org.freedesktop.Platform//23.08
+org.freedesktop.Sdk//23.08`), so it is built on a Linux PC. `flatpak/flatpak.yml` is the GitHub Actions workflow
+that builds and uploads the bundle; it sits beside the manifest because the release token could not add files
+under `.github/workflows/` (no `workflow` scope): copy it to `.github/workflows/flatpak.yml` to turn it on.
+**The Flatpak bundle was not built here and no `.flatpak` is attached to the 1.20.0 release**: there is no Linux
+machine, flatpak or WSL in front of this project. Install one with `flatpak install --user
+sh3-pc-1.20.0-Linux-x64.flatpak` and start **Silent Hill 3** from the menu. The sandbox lets the launcher read
+your home folder and mounted drives and gives it the network, sound, Wayland or X11 and the gamepads, but Wine
+and Proton come from the host and are not part of the sandbox: **Play through Wine on Linux is expected to need
+the AppImage or the tarball**. Neither the build nor the Flatpak was run here.
+
+**The releases have a launcher AppImage**: `sh3-pc-1.20.0-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.20.0-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
@@ -668,7 +724,7 @@ there is no Linux machine in front of this project and no game copy. Say how it 
 
 ## macOS
 
-The release page has `sh3-pc-1.19.5-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
+The release page has `sh3-pc-1.20.0-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
 Windows and Linux get - Resolution, Window, Game threads, Widescreen, Filter and Camera, **Game folder**, Mods and
 Credits, with the game's own menu sounds. It is the launcher only, like the other release files: the game's code is
 recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3 (`glClipControl`, GLSL 4.30) where macOS
@@ -677,7 +733,7 @@ through Wine instead.
 
 1. Install Wine for macOS (`brew install --cask wine-stable`, or Wine Devel / Wine Staging); a `wine`, `wine64` or
    `wine-stable` on `PATH` is used too.
-2. Unzip `sh3-pc-1.19.5-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
+2. Unzip `sh3-pc-1.20.0-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
    notarized: the first time, right-click the app and choose **Open**, or clear the quarantine flag with
    `xattr -dr com.apple.quarantine sh3-pc.app`.
 3. Start it: a game folder beside `sh3-pc.app` is found without asking; otherwise the first run asks for the game
@@ -696,7 +752,7 @@ To build it on a Mac: `brew install sdl2 cmake`, then
 
 ```sh
 bash tools/build-macos.sh          # -> build/macos/sh3 (the launcher; -DLAUNCHER_ONLY=ON, no game code)
-bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.5-macOS-arm64.zip
+bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.20.0-macOS-arm64.zip
 ```
 
 `tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
@@ -710,7 +766,7 @@ not been tried with the real game or a real Wine on a Mac.
 
 ## Android
 
-The release holds `sh3-pc-1.19.5-Android-arm64-v8a.apk` for arm64-v8a Android devices, built from the same tree
+The release holds `sh3-pc-1.20.0-Android-arm64-v8a.apk` for arm64-v8a Android devices, built from the same tree
 with `tools/build-android.sh` ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). It is the launcher-only build,
 signed with the Android debug key (as the debug build is), so it installs directly; a debug build made on another
 machine has a different key, so uninstall it before installing one of those. The APK is for sideloading, not for a
@@ -742,8 +798,9 @@ show the port's settings on its game page. The port is listed in the RecompLaunc
 - **Easy Setup** asks for the folder that holds `sh3.exe` and `data/`, and passes it to the launcher with
   `--game <folder>`.
 - **Settings** on the game page: Resolution (720p to 4K and ultrawide 21:9), Window mode, V-Sync and frame rate,
-  Game threads, Widescreen, Filter and Camera. They are written to `{data}/sh3.ini` in RecompLauncher's data
-  folder (`RECOMPLAUNCHER_DATA`), the same file the launcher's Options screen edits when RecompLauncher runs it.
+  Game threads, Widescreen, Filter, Camera and Discord Rich Presence. They are written to `{data}/sh3.ini` in
+  RecompLauncher's data folder (`RECOMPLAUNCHER_DATA`), the same file the launcher's Options screen edits when
+  RecompLauncher runs it.
   Outside RecompLauncher the file is `sh3.ini` in the game folder. In the launcher-only release the copy's own
   `sh3.exe` ignores `sh3.ini`; they apply to a build made from your copy.
 - **Saves** are `{data}/savedata` in RecompLauncher's data folder (`RECOMPLAUNCHER_DATA`). The copy's own
@@ -779,7 +836,9 @@ show the port's settings on its game page. The port is listed in the RecompLaunc
 | Unlocked frame rate | `vsync=0` in `sh3.ini`, or **Off (unlocked frame rate)** in RecompLauncher |
 | Mod support | yes: `mods/` folder, the launcher's Mods screen and Nexus Mods downloads |
 | Texture packs | yes: HD packs in `mods/`, `texdump=1` and `tools/make_hd_pack.py`; Options > Graphics mod stages Steam006's PC Fix and a pack |
-| Controller support | yes: SDL2 gamepad (Xbox, PlayStation and generic pads) in game, and the launcher's menus; A/B, D-pad, sticks, Start |
+| Controller support | yes: SDL2 gamepad (Xbox, PlayStation and generic pads) in game and in the launcher's menus; radial stick dead zone and rescale, analog LT/RT, A/B, D-pad, sticks, Start, rumble, hot-plug |
+| Discord Rich Presence | yes, Windows: Options > Discord Rich Presence stages tenus69's SH3RichPresence ASI (your own download) beside the retail `sh3.exe`; not loaded by the port's own recompiled build |
+| Flatpak | manifest, desktop entry, metainfo and `tools/make-flatpak.sh` in the tree; not built here, and no `.flatpak` asset in the 1.20.0 release |
 | Keyboard and mouse | yes: the game's own controls and the launcher's keys |
 | Recomp Achievements | events SDK linked and reporting; one event so far (`first_save`), list hosted by RecompLauncher |
 | HDR | **no**: the renderer is 8-bit OpenGL, and HDR output needs a 10-bit swapchain and tone mapping |
@@ -846,6 +905,20 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   for regedit) is changed to the desktop's mode; a listed fullscreen size and a window-mode size stay as they
   were; and a change to a size of the same length as the old one (3840x2160 to 1920x1080) is the one still there
   after a kill.
+- `pad_test.c`: the gamepad stick shaping of `src/win32/pad_math.h`: drift around the center reads as 0, the
+  first push past the dead zone does not jump, full travel reaches the ends of DirectInput's range, the result is
+  symmetric and monotonic, and the dead zone is a circle (a diagonal push is dead at the same distance and no
+  longer than a straight one).
+- `rpc_mod_test.c`: **Discord Rich Presence** staging on a fake game folder - the `.asi`, loader and RPC dll
+  beside `sh3.exe`, the backups (a `dinput8.dll` from another ASI mod comes back byte for byte), what the row
+  reports for a folder with only the `.asi` or only the loader, and the refusal of a folder without
+  `SH3RichPresence.asi`.
+- `discord_rpc_e2e.sh`: the mod's `.zip` dropped on the real launcher window (unpacked into `mods/discord-rpc/`
+  with its wrapper stripped), then the **Discord Rich Presence** row end to end through the real menu: eight
+  Downs reach it, Right stages the mod, `discord_rpc=1` is saved, and a start with `discord_rpc=0` turns it back
+  off and puts the game's own files back.
+- `flatpak_check.sh`: the Flatpak manifest, desktop entry, AppStream metainfo and the release scripts' version
+  agree, without flatpak-builder.
 - `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
   over the game's own in `data/`, the backups, and Off restoring them byte for byte. It also checks what the row
   reports it found, that a staged pack does not count its own copied `.arc` as the game's, that a fix without its
@@ -857,7 +930,7 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   `mods/texture-pack/`, and a `.7z` is refused in one sentence. The run then stages what was imported and checks
   the row's line, including the `.arc` the game has no copy of.
 - `modernized_e2e.sh`: the **Silent Hill 3 Modernized** row end to end, with the same stub standing in for a
-  Modernized build in `mods/sh3-modernized/`: fourteen Downs reach the row, Return starts that build from its own
+  Modernized build in `mods/sh3-modernized/`: fifteen Downs reach the row, Return starts that build from its own
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
 - `xmas_e2e.sh`: Christmas mode on the real launcher: with `SH3_XMAS=1` the log names it, the menu frame has the
   green, red and gold MERRY CHRISTMAS line centred over the logo and snow in the empty left margin, and the frame

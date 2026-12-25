@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Silent Hill 3
+GenericName=Silent Hill 3
+Comment=Silent Hill 3 for PC: the launcher; the game runs from your own copy
+Exec=sh3-pc
+Icon=org.phoenixd123.sh3pc
+Categories=Game;
+Terminal=false

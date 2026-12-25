@@ -1,0 +1,63 @@
+# Flatpak manifest for the Linux launcher of sh3-pc (launcher only, like the AppImage and the tarball: the
+# game's own code is recompiled from your sh3.exe and is not in the release).
+#
+#   bash tools/make-flatpak.sh     # -> dist/sh3-pc-<version>-Linux-x64.flatpak
+#
+# Needs flatpak and flatpak-builder and the freedesktop 23.08 runtime and SDK:
+#   flatpak install flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+#
+# SDL2 is built from its release tarball so the bundle does not depend on the runtime's SDL2.
+app-id: org.phoenixd123.sh3pc
+runtime: org.freedesktop.Platform
+runtime-version: '23.08'
+sdk: org.freedesktop.Sdk
+command: sh3-pc
+finish-args:
+  # A window on Wayland or X11, sound, gamepads and rumble, the network (the Mods screen and updates), and the
+  # player's own folders: the game copy can be anywhere in home, or on a mounted drive.
+  - --share=ipc
+  - --share=network
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=all
+  - --filesystem=home
+  - --filesystem=/media
+  - --filesystem=/mnt
+  - --filesystem=/run/media
+modules:
+  - name: SDL2
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DSDL_STATIC=OFF
+      - -DSDL_TEST=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL/releases/download/release-2.30.9/SDL2-2.30.9.tar.gz
+        sha256: 24b574f71c87a763f50704bbb630cbe38298d544a1f890f099a4696b1d6beba4
+
+  - name: sh3-pc
+    buildsystem: simple
+    build-commands:
+      - cmake -S . -B _build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DLAUNCHER_ONLY=ON -DCMAKE_INSTALL_PREFIX=/app -DCMAKE_PREFIX_PATH=/app
+      - cmake --build _build --parallel
+      - install -Dm755 _build/sh3 /app/bin/sh3-pc
+      - install -Dm644 org.phoenixd123.sh3pc.desktop /app/share/applications/org.phoenixd123.sh3pc.desktop
+      - install -Dm644 org.phoenixd123.sh3pc.metainfo.xml /app/share/metainfo/org.phoenixd123.sh3pc.metainfo.xml
+      - install -Dm644 assets/icon.png /app/share/icons/hicolor/512x512/apps/org.phoenixd123.sh3pc.png
+      - install -Dm644 recomplauncher.json /app/share/sh3-pc/recomplauncher.json
+    sources:
+      - type: dir
+        path: ..
+        skip:
+          - .git
+          - .flatpak-builder
+          - build
+          - dist
+          - flatpak
+      - type: file
+        path: org.phoenixd123.sh3pc.desktop
+      - type: file
+        path: org.phoenixd123.sh3pc.metainfo.xml

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.phoenixd123.sh3pc</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Silent Hill 3</name>
+  <summary>Silent Hill 3 for PC: the launcher</summary>
+  <description>
+    <p>
+      The launcher of sh3-pc, the native PC port of Silent Hill 3. It asks for your own copy of the game once,
+      keeps the port's settings in sh3.ini, and has Options for the resolution, window mode, V-Sync, widescreen,
+      filter, camera and the mods that go beside the game's own sh3.exe: the camera mod, the PC Fix and texture
+      packs, and Discord Rich Presence.
+    </p>
+    <p>
+      This is the launcher only. The game's code is recompiled from your own sh3.exe on your PC and is not
+      included, and neither is the game. Play starts the copy's own sh3.exe through Wine or Proton when the
+      host provides one.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.phoenixd123.sh3pc.desktop</launchable>
+  <url type="homepage">https://github.com/phoenixd123/sh3-pc</url>
+  <provides>
+    <binary>sh3-pc</binary>
+  </provides>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <releases>
+    <release version="1.20.0" date="2026-12-25"/>
+  </releases>
+</component>

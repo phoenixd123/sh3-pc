@@ -42,6 +42,14 @@ say "graphics mod: staging Steam006's PC Fix and a texture pack, and putting the
 if "$ZIG" cc -target x86_64-windows-gnu -O1 -I third_party/miniz tests/gfx_mod_test.c src/mods/gfx_mod.c src/mods/cam_mod.c third_party/miniz/*.c -o "$OUT/gfx_mod_test.exe" &&
     (cd "$OUT" && ./gfx_mod_test.exe); then :; else bad "gfx_mod_test"; fi
 
+say "pad: the stick dead zone and rescale the DirectInput bridge gives the game"
+if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/pad_test.c -o "$OUT/pad_test.exe" &&
+    (cd "$OUT" && ./pad_test.exe); then :; else bad "pad_test"; fi
+
+say "discord rpc mod: staging tenus69's SH3RichPresence beside sh3.exe, and putting the game's files back"
+if "$ZIG" cc -target x86_64-windows-gnu -O1 -I third_party/miniz tests/rpc_mod_test.c src/mods/rpc_mod.c third_party/miniz/*.c -o "$OUT/rpc_mod_test.exe" &&
+    (cd "$OUT" && ./rpc_mod_test.exe); then :; else bad "rpc_mod_test"; fi
+
 say "watchdog: SH3_WATCH_KILL_MS, Ctrl+Alt+End, a game that ends by itself"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/watchdog_test.c src/runtime/watchdog.c -o "$OUT/watchdog_test.exe" &&
     (cd "$OUT" && ./watchdog_test.exe); then :; else bad "watchdog_test"; fi
@@ -54,6 +62,12 @@ if bash tests/graphics_mod_e2e.sh; then :; else bad "graphics_mod_e2e"; fi
 
 say "graphics mod: a dropped .zip unpacked into the right folder, with its wrapper stripped"
 if bash tests/gfx_import_e2e.sh; then :; else bad "gfx_import_e2e"; fi
+
+say "discord rpc mod: the dropped .zip and the Options row through the real menu, against a fake game folder"
+if bash tests/discord_rpc_e2e.sh; then :; else bad "discord_rpc_e2e"; fi
+
+say "flatpak: the manifest, desktop entry, metainfo and release scripts agree without flatpak-builder"
+if bash tests/flatpak_check.sh; then :; else bad "flatpak_check"; fi
 
 say "modernized: the Options row starts the build in mods/sh3-modernized/"
 if bash tests/modernized_e2e.sh; then :; else bad "modernized_e2e"; fi

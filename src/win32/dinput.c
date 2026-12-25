@@ -3,6 +3,7 @@
 #include "../d3d8/freecam.h"
 #include "../d3d8/camera.h"
 #include <SDL2/SDL.h>
+#include "pad_math.h"
 
 enum { DEV_KEYBOARD = 1, DEV_MOUSE, DEV_PAD };
 /* Device object: vtable, kind, data size from SetDataFormat, axis range. */
@@ -319,10 +320,15 @@ static uint32_t axis(uint32_t dev, int v) {  /* SDL -32768..32767 to the range t
 enum { OBJ_AXIS, OBJ_BUTTON, OBJ_POV };
 static const uint32_t axis_guid[4] = {0xA36D02E0u, 0xA36D02E1u, 0xA36D02E2u, 0xA36D02E3u};  /* X Y Z Rz */
 
-static int32_t pad_axis(SDL_GameController *c, uint32_t dev, int i) {
+/* The four stick axes as SDL reports them, shaped by pad_math.h: a radial dead zone (drift around the center
+ * reads as exactly 0) and the rest of the travel stretched back to full scale (a full push reaches the ends of
+ * the range the game asked for, and a diagonal push is no longer than a straight one). */
+static void pad_sticks(SDL_GameController *c, int v[4]) {
     static const SDL_GameControllerAxis ax[4] = {SDL_CONTROLLER_AXIS_LEFTX, SDL_CONTROLLER_AXIS_LEFTY,
                                                  SDL_CONTROLLER_AXIS_RIGHTX, SDL_CONTROLLER_AXIS_RIGHTY};
-    return (int32_t)axis(dev, c ? SDL_GameControllerGetAxis(c, ax[i]) : 0);
+    for (int i = 0; i < 4; i++) v[i] = c ? SDL_GameControllerGetAxis(c, ax[i]) : 0;
+    pad_stick_apply(&v[0], &v[1], PAD_STICK_DEADZONE);
+    pad_stick_apply(&v[2], &v[3], PAD_STICK_DEADZONE);
 }
 
 static int pad_button(SDL_GameController *c, int i) {
@@ -337,8 +343,10 @@ static int pad_button(SDL_GameController *c, int i) {
         SDL_CONTROLLER_BUTTON_LEFTSHOULDER, SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, 0, 0, SDL_CONTROLLER_BUTTON_BACK,
         SDL_CONTROLLER_BUTTON_START, SDL_CONTROLLER_BUTTON_LEFTSTICK, SDL_CONTROLLER_BUTTON_RIGHTSTICK};
     if (!c || i >= 12) return 0;
+    /* Triggers are analog (0..32767): a pull past about a third of the travel counts as the button, so LT and
+     * RT answer at the start of the pull rather than only at the bottom of it. */
     if (i == 6 || i == 7)
-        return SDL_GameControllerGetAxis(c, i == 6 ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 16000;
+        return SDL_GameControllerGetAxis(c, i == 6 ? SDL_CONTROLLER_AXIS_TRIGGERLEFT : SDL_CONTROLLER_AXIS_TRIGGERRIGHT) > 12000;
     return SDL_GameControllerGetButton(c, bt[i]);
 }
 
@@ -354,7 +362,9 @@ static uint32_t pad_pov(SDL_GameController *c) {  /* hundredths of a degree cloc
  * dwFlags) names an object by GUID and/or type and instance, and where its value goes. */
 static void pad_state(uint32_t dev, uint32_t out, uint32_t size) {
     SDL_GameController *c = get_pad();
+    int stick[4];
     memset(GPTR(out), 0, size);
+    pad_sticks(c, stick);
     uint32_t fmt = DEV_FORMAT(dev), n = fmt ? MEM32(fmt + 16) : 0, objs = fmt ? MEM32(fmt + 20) : 0;
     int next[3] = {0, 0, 0};
     for (uint32_t i = 0; i < n; i++) {
@@ -372,7 +382,7 @@ static void pad_state(uint32_t dev, uint32_t out, uint32_t size) {
             inst = (type & 0xFFFF00u) == 0xFFFF00u ? next[kind]++ : (int)((type >> 8) & 0xFFFF);
         }
         if (ofs + 4 > size) continue;
-        if (kind == OBJ_AXIS) MEM32(out + ofs) = inst < 4 ? (uint32_t)pad_axis(c, dev, inst) : axis(dev, 0);
+        if (kind == OBJ_AXIS) MEM32(out + ofs) = (uint32_t)axis(dev, inst < 4 ? stick[inst] : 0);
         else if (kind == OBJ_BUTTON) *(uint8_t *)GPTR(out + ofs) = pad_button(c, inst) ? 0x80 : 0;
         else MEM32(out + ofs) = inst == 0 ? pad_pov(c) : 0xFFFFFFFFu;
     }

@@ -6,6 +6,8 @@
 #include "../mods/mods.h"  /* mods_init: Options > Game folder re-reads mods/ */
 #include "../mods/cam_mod.h" /* Options > Camera mod: the retail game's over the shoulder mod, staged beside sh3.exe */
 #include "../mods/gfx_mod.h" /* Options > Graphics mod: Steam006's PC Fix and a texture pack, staged into the game folder */
+#include "../mods/rpc_mod.h" /* Options > Discord Rich Presence: tenus69's SH3RichPresence, staged beside sh3.exe */
+#include "../win32/pad_math.h" /* the left stick's dead zone in the menus, the same shaping the game's pad gets */
 #include "../runtime/win_posix.h"  /* win_confirm: Check this copy asks before it switches folders */
 #include "nexus.h"  /* the Mods screen: the Nexus list and its downloads */
 #include "updater.h" /* Check for updates: the newest release, downloaded and put in place */
@@ -319,6 +321,9 @@ static Opt opts[] = {
     /* Steam006's PC Fix and a texture pack, the player's own downloads, staged into the game folder by the row.
      * See gfx_mod.h. */
     {"Graphics mod", "gfx_mod", {"0", "1"}, {"Off", "On"}},
+    /* tenus69's Silent Hill 3 Discord Rich Presence (SH3RichPresence), the player's own copy of it, staged beside
+     * sh3.exe by the row. See rpc_mod.h. */
+    {"Discord Rich Presence", "discord_rpc", {"0", "1"}, {"Off", "On"}},
     {"Auto update", "autoupdate", {"1", "0"}, {"On", "Off"}},
 #endif
 };
@@ -420,6 +425,20 @@ static void gfx_mod_sync(void) {
     if (gfx_mod_set(rt_game_dir, on, err, sizeof err)) rt_log("launcher: graphics mod %s", on ? "on" : "off");
     else if (err[0]) rt_log("launcher: %s", err);
 }
+
+/* Options > Discord Rich Presence: one switch for tenus69's SH3RichPresence, the player's copy in
+ * mods/discord-rpc/. On stages its .asi, loader and dll beside sh3.exe, off puts the game's own files back; like
+ * the rows above it follows the game folder, whether the row was touched this run or not. */
+static char rpc_note[300];
+
+static void rpc_mod_sync(void) {
+    Opt *o = find_opt("discord_rpc");
+    int on = o && o->cur == 1;
+    char err[300] = "";
+    if (on == rpc_mod_staged(rt_game_dir)) return;
+    if (rpc_mod_set(rt_game_dir, on, err, sizeof err)) rt_log("launcher: Discord Rich Presence %s", on ? "on" : "off");
+    else if (err[0]) rt_log("launcher: %s", err);
+}
 #endif
 
 static void ini_load(void) {
@@ -446,6 +465,7 @@ static void ini_load(void) {
 #ifdef _WIN32
     cam_mod_sync();  /* cam_mod= follows the game folder, whether the row was touched this run or not */
     gfx_mod_sync();  /* and gfx_mod= the same, after the camera mod: both replace d3d8.dll */
+    rpc_mod_sync();  /* and discord_rpc=, staging the Discord Rich Presence mod beside sh3.exe */
 #endif
 }
 
@@ -583,11 +603,12 @@ static int poll_input(void) {
             case SDL_CONTROLLER_BUTTON_START: return IN_OK;
             }
             break;
-        case SDL_CONTROLLERAXISMOTION: {  /* the left stick, once per push past half way */
+        case SDL_CONTROLLERAXISMOTION: {  /* the left stick, once per push past half way (pad_math.h) */
             static int held[2];
             int ax = e.caxis.axis;
             if (ax != SDL_CONTROLLER_AXIS_LEFTX && ax != SDL_CONTROLLER_AXIS_LEFTY) break;
-            int dir = e.caxis.value > 16000 ? 1 : e.caxis.value < -16000 ? -1 : 0, was = held[ax];
+            int v = pad_axis_apply(e.caxis.value, 16000);
+            int dir = v > 0 ? 1 : v < 0 ? -1 : 0, was = held[ax];
             held[ax] = dir;
             if (dir && dir != was) return ax == SDL_CONTROLLER_AXIS_LEFTX ? (dir > 0 ? IN_RIGHT : IN_LEFT) : (dir > 0 ? IN_DOWN : IN_UP);
             break;
@@ -930,12 +951,13 @@ static void draw_options(int sel) {
     for (int i = 0; i < CW * CH; i++) canvas[i] = C_BG;
     glyph_track = 0;
     text_c(96, 46, C_TEXT, "Options");
-    /* 16 rows on Windows (9 settings, six fixed rows, Back): 30 px text in 33 px steps from 126, so the last
-     * lands at 621 and the hint line and the note below it still fit. At the old 36 px text and 56 px steps from
-     * 190 they reached 806, and Install a mod and Back were drawn past the 720 px canvas - unreachable and
-     * invisible; Silent Hill 3 Modernized took the last of the room, and Graphics mod took another step. */
+    /* 17 rows on Windows (10 settings, six fixed rows, Back): 30 px text in 31 px steps from 120, so the last
+     * lands at 616 with Back just under it at 632 and the hint line and the note below still fit. At the old
+     * 36 px text and 56 px steps from 190 they reached 806, and Install a mod and Back were drawn past the
+     * 720 px canvas - unreachable and invisible; Silent Hill 3 Modernized, Graphics mod and Discord Rich
+     * Presence each took another step. */
     for (int i = 0; i < N_ROWS; i++) {
-        int y = 126 + i * 33;
+        int y = 120 + i * 31;
         uint32_t c = i == sel ? C_SEL : C_TEXT;
         if (i == ROW_BACK) { text_c(y + 16, 30, c, "Back"); continue; }
 #ifndef __SWITCH__
@@ -984,6 +1006,13 @@ static void draw_options(int sel) {
         if (!strcmp(opts[i].key, "gfx_mod")) {
             char found[160];
             gfx_mod_status(rt_game_dir, found, sizeof found);
+            text(490, y, 30, C_DIM, found);
+        }
+        /* Discord Rich Presence: what mods/discord-rpc/ holds now, so a missing .asi or loader dll is said on the
+         * row itself before it is switched on. */
+        if (!strcmp(opts[i].key, "discord_rpc")) {
+            char found[160];
+            rpc_mod_status(rt_game_dir, found, sizeof found);
             text(490, y, 30, C_DIM, found);
         }
 #endif
@@ -1049,6 +1078,20 @@ static int has_ext(const char *p, const char *ext) {
  * The point of dragging is not to have to find the row afterwards. */
 static void handle_drop(const char *path) {
     char dir[700], msg[1200], err[700] = "";
+    /* The Discord Rich Presence mod: a .zip holding SH3RichPresence.asi is unpacked into mods/discord-rpc/ with
+     * its wrapper folder stripped. A .zip that is not it (and any .7z or .rar) falls through to the rows below. */
+    if (has_ext(path, "zip")) {
+        char what[220], rerr[400] = "";
+        int r = rpc_mod_import(rt_game_dir, path, what, sizeof what, rerr, sizeof rerr);
+        if (r > 0 || r == RPC_IMPORT_REFUSED) {
+            static char note[260];
+            snprintf(note, sizeof note, "%s", r > 0 ? what : rerr);
+            row_note = note;
+            rt_say(note);
+            rt_log("launcher: %s", note);
+            return;
+        }
+    }
     /* A graphics download: the PC Fix or a texture pack, unpacked into mods/pc-fix/ or mods/texture-pack/ by what
      * its files are, with a wrapper folder stripped. A .7z or .rar is refused in one sentence instead of being
      * opened as a zip; an archive that is not a graphics mod falls through to the rows that handle it. */
@@ -1263,6 +1306,24 @@ static void options(void) {
                 snprintf(gfx_note, sizeof gfx_note, "%s", err[0] ? err : "The graphics mod could not be set up");
             row_note = gfx_note;
             rt_log("launcher: %s", gfx_note);
+        }
+#endif
+#ifdef _WIN32
+        /* Discord Rich Presence: stage tenus69's SH3RichPresence beside sh3.exe, or take it away again. The note
+         * says what is staged, or where the mod's .zip goes when mods/discord-rpc/ is empty. */
+        if (o && !strcmp(o->key, "discord_rpc") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            char err[300] = "", found[160];
+            int on = o->cur == 1;
+            if (rpc_mod_set(rt_game_dir, on, err, sizeof err)) {
+                if (on) {
+                    rpc_mod_status(rt_game_dir, found, sizeof found);
+                    snprintf(rpc_note, sizeof rpc_note, "Discord Rich Presence on: %s", found);
+                } else
+                    snprintf(rpc_note, sizeof rpc_note, "Discord Rich Presence off: the game's own files are back");
+            } else
+                snprintf(rpc_note, sizeof rpc_note, "%s", err[0] ? err : "The Discord Rich Presence mod could not be set up");
+            row_note = rpc_note;
+            rt_log("launcher: %s", rpc_note);
         }
 #endif
 #ifdef _WIN32

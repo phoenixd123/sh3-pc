@@ -26,6 +26,9 @@ The name on the credits screen comes from the build: `cmake -DPORT_AUTHOR="Your 
   and the community's [16-mode options-menu patch](https://www.speedrun.com/post/unxqq) - the diagnosis of the
   options screen's display-mode enumeration, which 1.12.0's sixteen-mode list and `WM_DISPLAYCHANGE` answer
   reimplement here in the port's own host layer.
+- **[SH3RichPresence](https://github.com/tenus69/SH3RichPresence) by tenus69** — Silent Hill 3 Discord Rich
+  Presence, the ASI mod that shows the game and the area in Discord. Not bundled: the launcher's Options >
+  Discord Rich Presence stages the player's own download beside `sh3.exe`.
 - **nfsmw-nx** — the Horizon guest-memory technique the Switch build uses.
 - **[stb](https://github.com/nothings/stb) by Sean Barrett** (public domain): `stb_image` and `stb_image_write`,
   for the mod system's PNGs.

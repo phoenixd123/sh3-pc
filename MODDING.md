@@ -26,6 +26,25 @@ land outside the game folder, and a name that is already taken. Stored and defla
 has to be repacked as a normal zip. A mod installed this way is enabled like any other, so `mod.ini` and
 `load_order.txt` below change it from then on.
 
+## Mods that sit beside `sh3.exe`: the camera mod, the PC Fix and Discord Rich Presence
+
+Three retail-only downloads are not `mods/` mods at all: they are files the 2003 `sh3.exe` loads itself, so the
+launcher keeps them in a folder under `mods/` and copies them beside `sh3.exe` when their Options row is On:
+
+| Folder in the game folder | Options row | Put there |
+| --- | --- | --- |
+| `mods/camera-mod/` | Camera mod | ZealotTormunds' Silent Hill 3 Camera Mod (`d3d8.dll`) |
+| `mods/pc-fix/`, `mods/texture-pack/` | Graphics mod | Steam006's PC Fix (`d3d8.dll` and its `.ini`), a texture pack's `.arc` files |
+| `mods/discord-rpc/` | Discord Rich Presence | tenus69's SH3RichPresence: `SH3RichPresence.asi`, `dinput8.dll`, `discord-rpc.dll` |
+
+Each row copies its files beside `sh3.exe`, keeps anything they replace as `<name>.sh3-pc-backup` and lists what
+it copied in `<row>.staged` (`camera-mod.staged`, `graphics-mod.staged`, `discord-rpc.staged`); Off removes the
+copied files and puts the backups back. The camera mod and the PC Fix are both a `d3d8.dll`, so only one can be
+staged at a time. The launcher's mod scanner ignores these folders (they have no `mod.ini`, `files/` or
+`textures/`). None of the three is downloaded or shipped here; dropping a `.zip` of the PC Fix, a texture pack or
+SH3RichPresence on the launcher window unpacks it into the right folder.
+
+
 ## Where mods live
 
 ```text
