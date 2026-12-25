@@ -1,9 +1,10 @@
-# Builds the Flatpak bundle on a Linux runner and uploads it as the artifact linux-flatpak (dist/*.flatpak).
+# Builds the Flatpak bundle on a Linux runner, installs it, smoke-tests the launcher from the bundle under Xvfb, and
+# uploads the bundle as the artifact linux-flatpak (dist/*.flatpak). Runs on workflow_dispatch and on every v* tag.
 #
-# This file is kept beside the manifest because the repository token used for the 1.20.0 release did not have the
-# "workflow" scope that adding a file under .github/workflows/ needs. To turn it on: copy it to
-# .github/workflows/flatpak.yml with a token that has that scope, or add it in the GitHub web editor, then run the
-# Linux Flatpak workflow (workflow_dispatch) or push a v* tag. Attach the downloaded .flatpak to the release.
+# The bundle is launcher only, like the AppImage and the tarball: the game's own code is recompiled from your
+# sh3.exe and is not in the release. Attach the downloaded .flatpak to the release.
+#
+# Source copy: flatpak/flatpak.yml. Keep .github/workflows/flatpak.yml identical to this file.
 name: Linux Flatpak
 
 on:
@@ -22,10 +23,11 @@ jobs:
       - name: flatpak, flatpak-builder, runtime and SDK
         run: |
           sudo apt-get update
-          # elfutils: flatpak-builder runs eu-strip on the built modules
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils debugedit
+          # elfutils: flatpak-builder runs eu-strip on the built modules; dbus: dbus-run-session for the run below
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils debugedit dbus file
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08 \
+            org.freedesktop.Platform.GL.default//23.08
 
       - name: Build the Flatpak bundle
         run: |
@@ -35,7 +37,7 @@ jobs:
       - name: Check the bundle opens and installs
         run: |
           file dist/*.flatpak
-          flatpak install --user -y --noninteractive dist/*.flatpak
+          dbus-run-session -- flatpak install --user -y --noninteractive dist/*.flatpak
           flatpak info --user org.phoenixd123.sh3pc
 
       - name: "Smoke test: the launcher starts from the bundle under Xvfb"
@@ -45,8 +47,10 @@ jobs:
           printf 'stub' > "$PWD/flatpak-smoke/game/sh3.exe"
           touch "$PWD/flatpak-smoke/game/port-credits"
           printf 'resolution=1280x720\nfullscreen=0\nautoupdate=0\n' > "$PWD/flatpak-smoke/game/sh3.ini"
-          xvfb-run -a timeout -s KILL 20 env SDL_AUDIODRIVER=dummy LIBGL_ALWAYS_SOFTWARE=1 \
-            flatpak run --user --filesystem="$PWD/flatpak-smoke:rw" --env=SH3_HOME="$PWD/flatpak-smoke/home" \
+          # flatpak run does not pass the host's variables into the sandbox: name the ones the launcher needs.
+          xvfb-run -a dbus-run-session -- timeout -s KILL 20 flatpak run --user \
+            --filesystem="$PWD/flatpak-smoke:rw" --env=SH3_HOME="$PWD/flatpak-smoke/home" \
+            --env=SDL_AUDIODRIVER=dummy --env=SDL_VIDEODRIVER=x11 --env=LIBGL_ALWAYS_SOFTWARE=1 \
             org.phoenixd123.sh3pc --game "$PWD/flatpak-smoke/game" > flatpak-smoke/run.log 2>&1 || true
           cat flatpak-smoke/run.log
           grep -q "launcher: the game folder is" flatpak-smoke/run.log

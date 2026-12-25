@@ -95,6 +95,13 @@ grep -q "eu-strip" tools/make-flatpak.sh || bad "tools/make-flatpak.sh does not 
 grep -q 'FLATPAK_ID' src/runtime/rt_core.c || bad "the launcher does not move its settings folder inside a Flatpak"
 grep -q 'SH3_HOME' src/runtime/rt_core.c || bad "the Linux side ignores SH3_HOME"
 grep -q "set(PORT_VERSION \"$VER\"" CMakeLists.txt || bad "CMakeLists.txt's PORT_VERSION is not $VER (updater.h says $VER)"
+# The workflow under .github/workflows/ is the same file as the source copy beside the manifest. The token used for
+# the 1.20.0 release had no "workflow" scope, so the workflow file is added in the GitHub web editor or with
+# another token; once it is there, the two files must not drift apart.
+if [ -f .github/workflows/flatpak.yml ]; then
+    cmp -s flatpak/flatpak.yml .github/workflows/flatpak.yml ||
+        bad ".github/workflows/flatpak.yml differs from flatpak/flatpak.yml"
+fi
 
 if [ "$fail" = 0 ]; then echo "flatpak: the files, the desktop entry, the metainfo and the version ($VER) agree"; fi
 exit "$fail"

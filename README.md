@@ -705,9 +705,10 @@ Building it needs `flatpak`, `flatpak-builder`, `eu-strip` from `elfutils` (Debi
 elfutils`) and that runtime and SDK. On CI's Ubuntu runner the AppImage job does this too: `tools/make-appimage.sh`
 installs them, runs `tools/make-flatpak.sh` after packing the AppImage and puts the bundle into the tarball, so
 the `linux-appimage` artifact's `sh3-pc-1.20.0-Linux-x64.tar.gz` carries it to the 1.20.0 release
-(`sh3-pc-1.20.0-Linux-x64.flatpak`); a Flatpak failure there stops the job. `flatpak/flatpak.yml` is a separate GitHub Actions workflow
-for the same job; it sits beside the manifest because the release token could not add files under
-`.github/workflows/` (no `workflow` scope): copy it to `.github/workflows/flatpak.yml` if you want it on its own.
+(`sh3-pc-1.20.0-Linux-x64.flatpak`); a Flatpak failure there stops the job. The Flatpak also has its own GitHub
+Actions workflow, `.github/workflows/flatpak.yml` (the same file as `flatpak/flatpak.yml`): it runs on every `v*`
+tag and by hand (`workflow_dispatch`), installs the bundle, starts the launcher from the bundle under Xvfb as a
+smoke test, and uploads the bundle as the `linux-flatpak` artifact.
 
 Install the bundle with `flatpak install --user sh3-pc-1.20.0-Linux-x64.flatpak` and start **Silent Hill 3** from
 the menu, or pass the game folder the first time: `flatpak run org.phoenixd123.sh3pc --game "/path/to/Silent Hill
