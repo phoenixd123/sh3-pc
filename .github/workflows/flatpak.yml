@@ -1,0 +1,64 @@
+# Builds the Flatpak bundle on a Linux runner, installs it, smoke-tests the launcher from the bundle under Xvfb, and
+# uploads the bundle as the artifact linux-flatpak (dist/*.flatpak). Runs on workflow_dispatch and on every v* tag.
+#
+# The bundle is launcher only, like the AppImage and the tarball: the game's own code is recompiled from your
+# sh3.exe and is not in the release. Attach the downloaded .flatpak to the release.
+#
+# Source copy: flatpak/flatpak.yml. Keep .github/workflows/flatpak.yml identical to this file.
+name: Linux Flatpak
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: flatpak, flatpak-builder, runtime and SDK
+        run: |
+          sudo apt-get update
+          # elfutils: flatpak-builder runs eu-strip on the built modules; dbus: dbus-run-session for the run below
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils debugedit dbus file
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08 \
+            org.freedesktop.Platform.GL.default//23.08
+
+      - name: Build the Flatpak bundle
+        run: |
+          bash tools/make-flatpak.sh
+          ls -l dist/*.flatpak
+
+      - name: Check the bundle opens and installs
+        run: |
+          file dist/*.flatpak
+          dbus-run-session -- flatpak install --user -y --noninteractive dist/*.flatpak
+          flatpak info --user org.phoenixd123.sh3pc
+
+      - name: "Smoke test: the launcher starts from the bundle under Xvfb"
+        run: |
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0
+          mkdir -p "$PWD/flatpak-smoke/game/data" "$PWD/flatpak-smoke/home"
+          printf 'stub' > "$PWD/flatpak-smoke/game/sh3.exe"
+          touch "$PWD/flatpak-smoke/game/port-credits"
+          printf 'resolution=1280x720\nfullscreen=0\nautoupdate=0\n' > "$PWD/flatpak-smoke/game/sh3.ini"
+          # Name the variables the launcher needs in the sandbox explicitly, so the run does not depend on the
+          # runner's environment; --die-with-parent ends the sandbox when timeout kills flatpak run.
+          xvfb-run -a dbus-run-session -- timeout -s KILL 20 flatpak run --user --die-with-parent \
+            --filesystem="$PWD/flatpak-smoke:rw" --env=SH3_HOME="$PWD/flatpak-smoke/home" \
+            --env=SDL_AUDIODRIVER=dummy --env=SDL_VIDEODRIVER=x11 --env=LIBGL_ALWAYS_SOFTWARE=1 \
+            org.phoenixd123.sh3pc --game "$PWD/flatpak-smoke/game" > flatpak-smoke/run.log 2>&1 || true
+          cat flatpak-smoke/run.log
+          grep -q "launcher: the game folder is" flatpak-smoke/run.log
+          grep -q "launcher: no menu sounds in sd.afs" flatpak-smoke/run.log
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-flatpak
+          path: dist/*.flatpak
+          if-no-files-found: error
