@@ -15,7 +15,9 @@ What you need:
 | Android SDK and NDK | Android Studio, or the command line tools with `platforms;android-34`, `build-tools;34.0.0`, `cmake;3.22.1` and `ndk;25.2.9519653` (the script pins this NDK version; set `SH3_NDK_VERSION` to build with another installed NDK) |
 | JDK | 17 (Android Studio bundles one) |
 | SDL2 source | SDL2 **2.30.9** source tree, from <https://github.com/libsdl-org/SDL/releases/tag/release-2.30.9> (set `SH3_SDL_SRC` to it, or put `SDL2-2.30.9` beside the repository or in `/tmp`) |
-| Game code (only for the full port) | Python 3 + Capstone and Ghidra, as in [docs/BUILD-WINDOWS.md](BUILD-WINDOWS.md) steps 1 to 3 |
+
+The Android build is always the launcher-only build: CMake forces `LAUNCHER_ONLY` on for Android and ignores
+`src/recomp/gen`, so a game copy does not change the APK.
 
 Set `ANDROID_HOME` (or `ANDROID_SDK_ROOT`) to the SDK folder. Then:
 
@@ -48,8 +50,10 @@ update over this APK (uninstall it first). The APK is for sideloading, not for a
   `/sdcard/Android/data/org.phoenixd123.sh3pc/files/recompdata` in file managers that can see it, or through USB
   with `adb`). That folder is also the working folder of the process: the port writes its files by relative name
   there. `RECOMPLAUNCHER_DATA` still overrides the log place.
-- **The game folder**: this build is the launcher only. **Options > Game folder** says so on Android, and the
-  APK asks for no shared-storage permission.
+- **The game folder**: this build is the launcher only. **Options > Game folder** says so on Android. The
+  manifest declares the old storage permissions only for older Android versions, where Android needs them for the
+  app's own external folder (`WRITE_EXTERNAL_STORAGE` up to API 22, `READ_EXTERNAL_STORAGE` up to API 32); it asks
+  for no other permission.
 
 ## Controls
 
@@ -74,7 +78,9 @@ objects whose symbols the NDK linker resolved at link time (it fails on an unres
 
 - Touch input in the launcher, the SDL renderer presentation, the external storage folder and the window setup
   have not been tried on a device.
-- The full port has not been built for Android (there is no game copy on the build machine). The release APK is
-  the launcher-only build, so its Play button cannot start the game on Android.
+- The full port cannot be built for Android: the build forces the launcher-only build, because the game's
+  renderer (OpenGL 4.3 core) is not available on Android. The release APK is the launcher-only build, so its Play
+  button cannot start the game on Android.
+- Only the `--release` path was run on the build machine; the default debug build was not tried.
 
 See [BUGS.md](../BUGS.md) for the state of the port in general.
