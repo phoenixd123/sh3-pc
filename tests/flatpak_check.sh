@@ -85,6 +85,12 @@ for s in tools/make-flatpak.sh tools/make-appimage.sh tools/make-macos-app.sh to
 done
 grep -q "tools/make-flatpak.sh" flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not run tools/make-flatpak.sh"
 grep -q "dist/\*.flatpak" flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not upload the .flatpak"
+# On a v* tag the workflow also attaches the bundle to the release for that tag: it needs contents: write, the tag
+# check, the upload to an existing release (draft or published) and a draft release when the tag has none yet.
+grep -q "permissions:" flatpak/flatpak.yml && grep -q "contents: write" flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not ask for contents: write, so it cannot put the .flatpak on the release"
+grep -qF "if: startsWith(github.ref, 'refs/tags/v')" flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not limit the release attach to v* tags"
+grep -qF 'gh release upload "$TAG" dist/*.flatpak --clobber' flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not attach the .flatpak to the release"
+grep -qF 'gh release create "$TAG" dist/*.flatpak --verify-tag --draft --generate-notes' flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not create a draft release when the tag has none"
 grep -q "bash tools/make-flatpak.sh" README.md || bad "the README does not say how to build the Flatpak bundle"
 # The Linux AppImage job's script builds the Flatpak on CI and puts it in the tarball the workflow uploads.
 grep -q "bash tools/make-flatpak.sh" tools/make-appimage.sh || bad "tools/make-appimage.sh does not build the Flatpak bundle on CI"
@@ -95,9 +101,9 @@ grep -q "eu-strip" tools/make-flatpak.sh || bad "tools/make-flatpak.sh does not 
 grep -q 'FLATPAK_ID' src/runtime/rt_core.c || bad "the launcher does not move its settings folder inside a Flatpak"
 grep -q 'SH3_HOME' src/runtime/rt_core.c || bad "the Linux side ignores SH3_HOME"
 grep -q "set(PORT_VERSION \"$VER\"" CMakeLists.txt || bad "CMakeLists.txt's PORT_VERSION is not $VER (updater.h says $VER)"
-# The workflow under .github/workflows/ is the same file as the source copy beside the manifest. The token used for
-# the 1.20.0 release had no "workflow" scope, so the workflow file is added in the GitHub web editor or with
-# another token; once it is there, the two files must not drift apart.
+# The workflow under .github/workflows/ is the same file as the source copy beside the manifest. The release token
+# has no "workflow" scope, so workflow edits go in through the GitHub web editor (or another token); the two files
+# must not drift apart.
 if [ -f .github/workflows/flatpak.yml ]; then
     # Compared without CR and without caring about a missing final newline (the web editor may add or drop it).
     a=$(tr -d '\r' < flatpak/flatpak.yml)

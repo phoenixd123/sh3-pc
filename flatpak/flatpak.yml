@@ -1,8 +1,10 @@
-# Builds the Flatpak bundle on a Linux runner, installs it, smoke-tests the launcher from the bundle under Xvfb, and
-# uploads the bundle as the artifact linux-flatpak (dist/*.flatpak). Runs on workflow_dispatch and on every v* tag.
+# Builds the Flatpak bundle on a Linux runner, installs it, smoke-tests the launcher from the bundle under Xvfb,
+# uploads the bundle as the artifact linux-flatpak (dist/*.flatpak), and on every v* tag attaches the bundle to the
+# GitHub release for that tag (creating a draft release with generated notes if the tag has no release yet).
+# Runs on workflow_dispatch and on every v* tag.
 #
 # The bundle is launcher only, like the AppImage and the tarball: the game's own code is recompiled from your
-# sh3.exe and is not in the release. Attach the downloaded .flatpak to the release.
+# sh3.exe and is not in the release. A manual run only uploads the artifact: download the .flatpak from there.
 #
 # Source copy: flatpak/flatpak.yml. Keep .github/workflows/flatpak.yml identical to this file.
 name: Linux Flatpak
@@ -12,6 +14,11 @@ on:
   push:
     tags:
       - "v*"
+
+# The repository default is read; the tag step needs to write to the release (and make a draft release if the tag
+# has none yet).
+permissions:
+  contents: write
 
 jobs:
   flatpak:
@@ -62,3 +69,19 @@ jobs:
           name: linux-flatpak
           path: dist/*.flatpak
           if-no-files-found: error
+
+      # A v* tag push also puts the bundle on the GitHub release for that tag; a manual run stops at the artifact.
+      - name: Attach the bundle to the GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
+          if grep -Fxq "$TAG" <<< "$releases"; then
+            gh release upload "$TAG" dist/*.flatpak --clobber
+          else
+            echo "no release for $TAG yet: creating a draft with generated notes and the bundle"
+            gh release create "$TAG" dist/*.flatpak --verify-tag --draft --generate-notes
+          fi

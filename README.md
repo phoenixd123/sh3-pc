@@ -708,7 +708,10 @@ the `linux-appimage` artifact's `sh3-pc-1.20.0-Linux-x64.tar.gz` carries it to t
 (`sh3-pc-1.20.0-Linux-x64.flatpak`); a Flatpak failure there stops the job. The Flatpak also has its own GitHub
 Actions workflow, `.github/workflows/flatpak.yml` (the same file as `flatpak/flatpak.yml`): it runs on every `v*`
 tag and by hand (`workflow_dispatch`), installs the bundle, starts the launcher from the bundle under Xvfb as a
-smoke test, and uploads the bundle as the `linux-flatpak` artifact.
+smoke test, and uploads the bundle as the `linux-flatpak` artifact. On a `v*` tag it also attaches the bundle to the
+GitHub release for that tag (`sh3-pc-<version>-Linux-x64.flatpak`), replacing an older asset of the same name; if
+the tag has no release yet, it creates a draft release with generated notes and the bundle, ready to edit and
+publish. A manual run only uploads the artifact.
 
 Install the bundle with `flatpak install --user sh3-pc-1.20.0-Linux-x64.flatpak` and start **Silent Hill 3** from
 the menu, or pass the game folder the first time: `flatpak run org.phoenixd123.sh3pc --game "/path/to/Silent Hill
