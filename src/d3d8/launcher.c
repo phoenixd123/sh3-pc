@@ -141,9 +141,39 @@ static void shot_if_asked(const uint32_t *px, int w, int h) {
     if (!said) rt_log("launcher: writing the screen to %s", path), said = 1;
 }
 
+#ifdef __ANDROID__
+/* Android presents the canvas through SDL's renderer as a streaming texture: the SDL video driver there has no
+ * window surface, and the launcher has no GL context of its own (gl_context_open is not called). */
+static SDL_Renderer *android_renderer;
+static SDL_Texture *android_tex;
+static int android_tex_w, android_tex_h;
+#endif
+
 /* Uploads w x h RGBA rows (row 0 at the top) and shows them letterboxed. */
 static void present(const uint32_t *px, int w, int h) {
     shot_if_asked(px, w, h);
+#ifdef __ANDROID__
+    if (!android_renderer)
+        android_renderer = SDL_CreateRenderer(rt_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!android_renderer) android_renderer = SDL_CreateRenderer(rt_window, -1, 0);
+    if (!android_renderer) return;
+    if (!android_tex || android_tex_w != w || android_tex_h != h) {
+        if (android_tex) SDL_DestroyTexture(android_tex);
+        android_tex = SDL_CreateTexture(android_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
+        android_tex_w = w;
+        android_tex_h = h;
+    }
+    if (!android_tex) return;
+    int ww, wh;
+    SDL_GetRendererOutputSize(android_renderer, &ww, &wh);
+    float s = fminf((float)ww / w, (float)wh / h);
+    SDL_Rect dst = {(ww - (int)(w * s)) / 2, (wh - (int)(h * s)) / 2, (int)(w * s), (int)(h * s)};
+    SDL_UpdateTexture(android_tex, NULL, px, w * 4);
+    SDL_SetRenderDrawColor(android_renderer, 0, 0, 0, 255);
+    SDL_RenderClear(android_renderer);
+    SDL_RenderCopy(android_renderer, android_tex, NULL, &dst);
+    SDL_RenderPresent(android_renderer);
+#else
     if (w != tex_w || h != tex_h) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
         tex_w = w;
@@ -158,6 +188,7 @@ static void present(const uint32_t *px, int w, int h) {
     int dw = w * s, dh = h * s, dx = (ww - dw) / 2, dy = (wh - dh) / 2;
     glBlitFramebuffer(0, 0, w, h, dx, dy + dh, dx + dw, dy, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     SDL_GL_SwapWindow(rt_window);
+#endif
 }
 
 /* ---- the canvas ---- */
@@ -261,14 +292,14 @@ static Opt opts[] = {
     {"Resolution", "resolution",
      {"1280x720", "1920x1080", "2560x1440", "3840x2160", "2560x1080", "3440x1440", "960x720", "640x480"},
      {"720p", "1080p", "1440p", "4K (2160p)", "Ultrawide 1080p", "Ultrawide 1440p", "4:3 (960x720)", "4:3 (640x480)"}},
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(__ANDROID__)
     {"Window", "fullscreen", {"0", "1"}, {"Window", "Fullscreen"}},
 #endif
     {"Game threads", "cores", {"3", "1"}, {"Three cores", "One core"}},
     {"Widescreen", "widescreen", {"1", "0"}, {"On", "Off"}},
     {"Filter", "filter", {"0", "1", "2"}, {"Off", "CRT", "VHS"}},
     {"Camera", "camera", {"off", "ots", "first"}, {"Off", "Over the shoulder", "First person"}},
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
     /* The two settings of the 2003 game under Wine on Linux (rt_core.c). Stop key: the key combination the
      * launcher holds grabbed on the X display while the game runs, and that ends the game when it stops
      * answering (stopkey.h has the names; any combination can be written into sh3.ini by hand). Skip intro:
@@ -292,7 +323,7 @@ static Opt opts[] = {
 #endif
 };
 #define N_OPTS (int)(sizeof opts / sizeof *opts)
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(__ANDROID__)
 #define OPT_WINDOW 1  /* the row after Resolution */
 #endif
 #ifdef _WIN32
@@ -346,7 +377,7 @@ static int ini_nexus_key(void) {
 }
 #endif
 
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(__ANDROID__)
 /* The window follows the row: a window unless the file says fullscreen=1. */
 static void apply_window_opt(void) {
     Opt *o = &opts[OPT_WINDOW];
@@ -409,7 +440,7 @@ static void ini_load(void) {
             }
     if (f) fclose(f);
     for (int i = 0; i < N_OPTS; i++) opts[i].was = opts[i].cur;
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(__ANDROID__)
     apply_window_opt();
 #endif
 #ifdef _WIN32
@@ -497,6 +528,9 @@ static char drop_file[700];
 
 static int poll_input(void) {
     SDL_Event e;
+#ifdef __ANDROID__
+    static float touch_x, touch_y;  /* where the finger went down: a tap or a swipe is read when it lifts */
+#endif
     while (SDL_PollEvent(&e)) {
         switch (e.type) {
         case SDL_QUIT: exit(0);
@@ -505,6 +539,21 @@ static int poll_input(void) {
             SDL_free(e.drop.file);
             return IN_DROP;
         case SDL_CONTROLLERDEVICEADDED: SDL_GameControllerOpen(e.cdevice.which); break;
+#ifdef __ANDROID__
+        /* Touch: a short tap is A (IN_OK), a swipe is the arrow it points to; the back button is B (SDLK_AC_BACK). */
+        case SDL_FINGERDOWN:
+            touch_x = e.tfinger.x;
+            touch_y = e.tfinger.y;
+            break;
+        case SDL_FINGERUP: {
+            float dx = e.tfinger.x - touch_x, dy = e.tfinger.y - touch_y;
+            if (fabsf(dx) > 0.08f || fabsf(dy) > 0.08f) {
+                if (fabsf(dx) > fabsf(dy)) return dx > 0 ? IN_RIGHT : IN_LEFT;
+                return dy > 0 ? IN_DOWN : IN_UP;
+            }
+            return IN_OK;
+        }
+#endif
         case SDL_KEYDOWN:
             switch (e.key.keysym.sym) {
             case SDLK_UP: return IN_UP;
@@ -512,7 +561,7 @@ static int poll_input(void) {
             case SDLK_LEFT: return IN_LEFT;
             case SDLK_RIGHT: return IN_RIGHT;
             case SDLK_RETURN: case SDLK_SPACE: return IN_OK;
-            case SDLK_ESCAPE: case SDLK_BACKSPACE: return IN_BACK;
+            case SDLK_ESCAPE: case SDLK_BACKSPACE: case SDLK_AC_BACK: return IN_BACK;
             case SDLK_m: return IN_MODS;
             case SDLK_n: return IN_PAGE;
             case SDLK_r: return IN_REFRESH;
@@ -666,6 +715,9 @@ static int logo_w, logo_h;
 
 static const char *menu_items[] = {"Play", "Options", "Mods", "Credits", "Check for updates"};
 #define N_ITEMS (int)(sizeof menu_items / sizeof *menu_items)
+#ifdef __ANDROID__
+static const char *menu_note;  /* the line under the menu: why Play did nothing */
+#endif
 
 /* The update check runs on its own thread while the menu is up, so the menu is never held by the network. */
 #ifdef _WIN32
@@ -684,7 +736,11 @@ static void draw_menu(int sel) {
     if (upd_state == 3) text_c(700, 22, C_SEL, upd_banner);
     else
 #endif
+#ifdef __ANDROID__
+    text_c(700, 22, C_DIM, menu_note ? menu_note : "Swipe: move    Tap: select");
+#else
     text_c(700, 22, C_DIM, "Enter: select    M: mods    Esc: back");
+#endif
     if (xmas) {
         xmas_greeting(126, 26);
         snow_draw();
@@ -885,7 +941,11 @@ static void draw_options(int sel) {
 #ifndef __SWITCH__
         if (i == ROW_FOLDER) {
             text(140, y, 30, c, "Game folder");
+#ifdef __ANDROID__
+            path_text(y, CW - 140, 36, c, "Not available in this build");
+#else
             path_text(y, CW - 140, 36, c, rt_game_dir[0] ? rt_game_dir : "Not set");
+#endif
             continue;
         }
 #endif
@@ -928,7 +988,11 @@ static void draw_options(int sel) {
         }
 #endif
     }
+#ifdef __ANDROID__
+    text_c(656, 20, C_DIM, "Swipe up/down: row   Swipe left/right: change   Tap: pick   Back: back (saves sh3.ini)");
+#else
     text_c(656, 20, C_DIM, "Left/Right: change   Enter: pick   Esc: back (saves sh3.ini)");
+#endif
     if (row_note) text_c(682, 20, C_DIM, row_note);
 }
 
@@ -1053,11 +1117,11 @@ static void options(void) {
             int n = n_vals(o);
             o->cur = o->cur < 0 ? 0 : (o->cur + (in == IN_LEFT ? n - 1 : 1)) % n;
         }
-#ifndef __SWITCH__
+#if !defined(__SWITCH__) && !defined(__ANDROID__)
         /* The window changes as the row is picked, so the choice is seen before the game starts. */
         if (sel == OPT_WINDOW && o && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) apply_window_opt();
 #endif
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
         /* Stop key and Skip intro: what the rows do, for a player who has not read the README. */
         if (o && !strcmp(o->key, "stop_key") && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
             row_note = strcmp(opt_name(o), "Off")
@@ -1090,6 +1154,12 @@ static void options(void) {
                 if (row_note) rt_log("launcher: %s", row_note);
             }
             else if (got) use_game_dir(dir);
+        }
+#elif defined(__ANDROID__)
+        /* Android has no desktop folder dialog, and this build has no game code to play: the row says so. */
+        if (sel == ROW_FOLDER && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            row_note = "Android: the launcher-only build cannot start the game";
+            rt_log("launcher: %s", row_note);
         }
 #elif !defined(__SWITCH__)
         /* Game folder: the desktop's folder picker (zenity, kdialog, yad, qarma or matedialog), then the same
@@ -1267,7 +1337,11 @@ static void splash(const uint8_t *img, const uint8_t *end, Uint64 wait_ms, const
         t = SDL_GetTicks64() - t1;
         int k = t >= FADE_MS ? 256 : (int)(t * 256 / FADE_MS);  /* the text's colour from black up */
         memcpy(canvas, pic, sizeof pic);
+#ifdef __ANDROID__
+        text_c(CH - 40, 32, rgb(235 * k >> 8, 235 * k >> 8, 235 * k >> 8), "Tap to continue");  /* the picture's corners are taken */
+#else
         text_c(CH - 40, 32, rgb(235 * k >> 8, 235 * k >> 8, 235 * k >> 8), "Press Enter or A");  /* the picture's corners are taken */
+#endif
         if (xmas) { snow_draw(); SDL_Delay(16); }
         present(canvas, CW, CH);
     }
@@ -1659,16 +1733,19 @@ void launcher_run(void) {
     if (xmas) rt_log("launcher: Christmas mode: snow over the warning screen, the menu and the credits, and a MERRY CHRISTMAS greeting (SH3_XMAS=0 turns it off)");
     ini_load();  /* before the window: fullscreen= has to be known when it is created */
     rt_window_open();
-    gl_context_open();
     int fh;
     font_px = decode(font_bmp, font_bmp_end, &font_w, &fh);
     for (int i = 0; font_px && i < font_w * fh; i++) font_px[i] = font_px[i] << 24 | 0xFFFFFFu;  /* gray = coverage */
+#ifndef __ANDROID__
+    /* Android presents through SDL's renderer (present above): no GL context and no texture of our own. */
+    gl_context_open();
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
     glGenFramebuffers(1, &fbo);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
     glClearColor(0, 0, 0, 1);
+#endif
     logo_px = decode(logo_bmp, logo_bmp_end, &logo_w, &logo_h);
     sound_init();
     splash(splash_bmp, splash_bmp_end, 4000, SPLASH_SHA1);
@@ -1726,6 +1803,10 @@ void launcher_run(void) {
                 fade(0);
                 exit(0);  /* the copy's own game is running: this process has nothing left to do */
             }
+#ifdef __ANDROID__
+            menu_note = "Android: launcher only, the game cannot start here";
+            rt_log("launcher: %s", menu_note);
+#endif
             dirty = 1;
             continue;
 #else
@@ -1763,11 +1844,16 @@ void launcher_run(void) {
         }
         if (xmas && in == IN_NONE) SDL_Delay(16);  /* about 60 frames a second, for smooth snow */
     }
+#ifndef __ANDROID__
     /* leave GL as the game expects a new context: framebuffer 0, nothing bound */
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glDeleteFramebuffers(1, &fbo);
     glDeleteTextures(1, &tex);
+#else
+    if (android_tex) SDL_DestroyTexture(android_tex);
+    if (android_renderer) SDL_DestroyRenderer(android_renderer);
+#endif
     free(font_px);
     free(logo_px);
     sound_close();

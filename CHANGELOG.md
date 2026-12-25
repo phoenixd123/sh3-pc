@@ -15,6 +15,19 @@ It is Christmas Day, and the launcher has a small present for December 24 and 25
   `launcher: Christmas mode: ...`.
 - **`SH3_SHOT` frames are whole**: the launcher's `menu.ppm` debug frame is written beside its name and moved over
   it, so a run killed in the middle of a dump leaves the last whole frame, not half of one.
+- **Android launcher APK (launcher only)**: `tools/build-android.sh` and the scaffold in `android/` build the
+  launcher as `libmain.so` on SDL2 2.30.9's `android-project`, for arm64-v8a (package
+  `org.phoenixd123.sh3pc`). On Android the launcher presents its canvas through SDL's renderer (a streaming
+  texture, no GL context of its own), takes touch (swipe up/down moves the selection, swipe left/right changes
+  an option, a tap picks) and the Android back button, and keeps its files in
+  `Android/data/org.phoenixd123.sh3pc/files/recompdata`, which is also its working folder. `src/d3d8/gl.h`
+  has an OpenGL ES 3.0 branch with stand-ins for the desktop-only calls the renderer's code names; the
+  renderer itself (OpenGL 4.3 core, GLSL 4.30) is not ported, and Recomp Achievements is left out on Android.
+  The 1.19.5 release adds `sh3-pc-1.19.5-Android-arm64-v8a.apk`, built with `bash tools/build-android.sh
+  --release` and signed with the Android debug key. It is the launcher only: on Android Play says so on the
+  menu, because the build has no recompiled game code and Android cannot run the copy's own `sh3.exe` (no
+  Wine). See [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md). It was not installed or run on a device or
+  emulator.
 - **Tests and docs**: `tests/xmas_e2e.sh` (run by `tests/run.sh`) starts the real launcher with `SH3_XMAS=1` and
   `SH3_XMAS=0` and checks the log line, the green, red and gold greeting centred over the logo, the snow in the
   empty left margin, that `SH3_XMAS=0` draws none of it, and the `on` and `false` spellings in the log. README

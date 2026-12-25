@@ -4,7 +4,9 @@
 #endif
 #include "rt.h"
 #include "stopkey.h"  /* stop_key= in sh3.ini: the combinations, their names (stopkey.c) */
+#ifndef __ANDROID__
 #include "rl_achievements.h"  /* Recomp Achievements (third_party/recomp_achievements) */
+#endif
 #include "../d3d8/updater.h"   /* PORT_VERSION: the version reported to RecompLauncher */
 #include "../mods/mods.h"
 #include "fs.h"  /* stat_t, S_ISDIR: is this folder the game? */
@@ -25,6 +27,9 @@
 #endif
 #if !defined(_WIN32) && !defined(__SWITCH__)
 #include <SDL2/SDL.h>
+#ifdef __ANDROID__
+#include <SDL2/SDL_system.h>  /* SDL_AndroidGetExternalStoragePath: where the port's own files go */
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <glob.h>
@@ -41,6 +46,15 @@
 #include <shellapi.h>  /* ShellExecute: the PCSX2 page */
 #include <direct.h>    /* _mkdir: the folder Silent Hill 3 Modernized goes in */
 #include "miniz.h"     /* the built-in zip reader: Proton has no tar.exe */
+#endif
+
+#ifdef __ANDROID__
+/* Recomp Achievements is not built for Android (see CMakeLists.txt): the four calls the runtime makes are empty. */
+typedef uint32_t (*rl_ach_read_fn)(uint32_t address, uint8_t *buffer, uint32_t num_bytes, void *ud);
+void rl_ach_set_info(const char *game_id, const char *version) { (void)game_id; (void)version; }
+int rl_ach_init(const char *console, rl_ach_read_fn read, void *ud) { (void)console; (void)read; (void)ud; return 0; }
+void rl_ach_frame(void) {}
+void rl_ach_event(const char *name) { (void)name; }
 #endif
 
 /* ---- register file and runtime globals the generated code links against ---- */
@@ -494,8 +508,9 @@ void recomp_cpuid(void) {
 /* ---- loading sh3.exe at its own addresses ---- */
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-#if defined(_WIN32) || defined(__APPLE__)
-/* Filled by the bridges' constructors (BRIDGE_REG in rt.h): PE-COFF and Mach-O have no __start_/__stop_. */
+#if defined(_WIN32) || defined(__APPLE__) || defined(__ANDROID__)
+/* Filled by the bridges' constructors (BRIDGE_REG in rt.h): PE-COFF and Mach-O have no __start_/__stop_, and the
+ * Android launcher-only library has no bridge sections at all. */
 #define MAX_BRIDGES 4096
 static Bridge bridges[MAX_BRIDGES];
 static int n_bridges;
@@ -829,7 +844,16 @@ static int port_dir(char *out, size_t n) {
  * macOS, where sh3-pc.app is moved around as one file and is no place for settings: there it is
  * ~/Library/Application Support/sh3-pc, made when missing. SH3_HOME names the folder instead. */
 int rt_config_dir(char *out, size_t n) {
-#if defined(__APPLE__)
+#if defined(__ANDROID__)
+    /* Android has no writable folder beside the executable: the port's own files (sh3.ini, sh3-pc.ini,
+     * sh3-pc.log, port-credits, screenshots) go in the app's external storage folder,
+     * Android/data/org.phoenixd123.sh3pc/files/recompdata. */
+    const char *ext = SDL_AndroidGetExternalStoragePath();
+    if (!ext || !*ext) return 0;
+    if (snprintf(out, n, "%s/recompdata", ext) >= (int)n) return 0;
+    if (!is_folder(out)) mkdir(out, 0755);
+    return 1;
+#elif defined(__APPLE__)
     const char *home = getenv("SH3_HOME");
     if (home && *home) {
         if (snprintf(out, n, "%s", home) >= (int)n) return 0;
@@ -1179,9 +1203,9 @@ void rt_say(const char *text) {
     rt_log("%s", text);
 #ifdef _WIN32
     win_message("Silent Hill 3", text);
-#elif !defined(__SWITCH__)
+#elif !defined(__SWITCH__) && !defined(__ANDROID__)
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Silent Hill 3", text, NULL);
-#endif
+#endif  /* Android has no native message box: the log line above is the record */
 }
 
 #ifdef _WIN32
@@ -1810,6 +1834,7 @@ int rt_pick_game_folder(const char *start, char *out, size_t n) {
     return 0;
 }
 
+#ifndef __ANDROID__
 /* Where the game may be without a dialog. Beside the AppImage (AppRun passes its folder in SH3_APPIMAGE_DIR),
  * where it was started from (SH3_LAUNCH_DIR) and on macOS beside sh3-pc.app, up to four folders down. wide adds
  * the usual download and game folders and the folder the 2003 installer makes under Wine, Steam's Proton (and
@@ -1879,8 +1904,9 @@ static int auto_game_dir(char *out, size_t n, int wide) {
     }
     return 0;
 }
+#endif  /* !__ANDROID__: Android has no desktop game folders to search, and glob only from API 28 */
 
-#ifndef __APPLE__
+#if !defined(__APPLE__) && !defined(__ANDROID__)
 /* The player's Steam Proton: the Proton in the Steam library, or one added under compatibilitytools.d. Packages
  * put Proton in the system's compatibilitytools.d too: CachyOS's proton-cachyos-native and proton-cachyos-slr
  * install into /usr/share/steam/compatibilitytools.d. The launcher runs "proton run" itself, outside Steam
@@ -2746,6 +2772,12 @@ int rt_run_original(void) {
     rt_say("Silent Hill 3 needs Wine to start the copy's own sh3.exe on macOS.\n\n"
            "Install Wine (for example: brew install --cask wine-stable), then press Play again.");
     return 0;
+#elif defined(__ANDROID__)
+    /* Android: this build is the launcher only. It has no recompiled game code, and Android cannot run the
+     * copy's own sh3.exe (no Wine). The launcher says so on its menu. */
+    rt_log("launcher: Play: this Android build is the launcher only; it has no recompiled game code and cannot "
+           "start sh3.exe");
+    return 0;
 #elif !defined(__SWITCH__)
     /* Linux: the copy's own sh3.exe is a Windows program, so it runs through Wine when one is installed, or
      * through Steam's Proton when it is not. Neither: say so on screen and start nothing. */
@@ -3181,6 +3213,14 @@ int main(int argc, char **argv) {
         else socketExit();
     }
 #else
+#ifdef __ANDROID__
+    /* Android has no writable current folder: the port's own files go in the app's external storage folder
+     * (rt_config_dir), which becomes the working folder for the files written by relative name. */
+    {
+        char cfg[900];
+        if (rt_config_dir(cfg, sizeof cfg) && chdir(cfg) == 0) rt_log("launcher: working folder %s", cfg);
+    }
+#endif
 #if !defined(_WIN32)
     for (int i = 1; i < argc; i++)  /* --stop: end a game this launcher left running (AppImage and tarball) */
         if (!strcmp(argv[i], "--stop")) return stop_game();
@@ -3257,7 +3297,7 @@ int main(int argc, char **argv) {
             dir[0] = 0;
         }
 #endif /* PORT_LAUNCHER_ONLY */
-#elif !defined(__SWITCH__)
+#elif !defined(__SWITCH__) && !defined(__ANDROID__)
         /* Linux, unless RecompLauncher started us (it gives the folder with --game): a copy unpacked beside the
          * AppImage or where it was started from is found without a dialog. Otherwise the desktop's folder picker
          * asks. With no picker installed, the usual places are searched once; still nothing, and the launcher

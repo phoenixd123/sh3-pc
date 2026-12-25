@@ -77,6 +77,13 @@ extern uint32_t rt_res_w, rt_res_h;
  * was scaled back down into 720p. */
 void rt_apply_window_mode(void) {
     if (!rt_window) return;
+#ifdef __ANDROID__
+    /* Phones have one screen: the window is always fullscreen and the picture is letterboxed in it. */
+    int aw = 0, ah = 0;
+    SDL_GetWindowSize(rt_window, &aw, &ah);
+    rt_log("window: fullscreen, %dx%d", aw, ah);
+    return;
+#endif
     if (rt_fullscreen) SDL_SetWindowFullscreen(rt_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
     else {
         SDL_DisplayMode dm;
@@ -179,9 +186,13 @@ void rt_window_open(void) {
         /* A scripted run (SH3_KEYS) stays off screen, unless SH3_SHOW is set to watch it: either way it
          * never reads the real keyboard. */
         SDL_SetMainReady();  /* SDL_MAIN_HANDLED on Windows: main() stays ours, and so does its console log */
+        Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE |
+                       (getenv("SH3_KEYS") && !getenv("SH3_SHOW") ? SDL_WINDOW_HIDDEN : 0);
+#ifdef __ANDROID__
+        flags |= SDL_WINDOW_FULLSCREEN;  /* phones have no windowed mode */
+#endif
         rt_window = SDL_CreateWindow("Silent Hill 3", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 720,
-                                     SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE |
-                                         (getenv("SH3_KEYS") && !getenv("SH3_SHOW") ? SDL_WINDOW_HIDDEN : 0));
+                                     flags);
         if (!rt_window) rt_fatal("SDL_CreateWindow: %s", SDL_GetError());
         rt_apply_window_mode();
     }

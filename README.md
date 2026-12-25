@@ -21,7 +21,7 @@ src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor
 > game page. Every release carries its `recomplauncher.json`.
 
 A native, statically recompiled port of the PC version of **Silent Hill 3**, for **Windows**, Linux and the
-Nintendo Switch, plus the launcher for macOS. It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
+Nintendo Switch, plus the launcher for macOS and a launcher-only Android APK ([Android](#android)). It's not an emulator: the game's x86 executable is recompiled to C ahead of time, and that C is
 compiled for the host. The Windows layer the game expects (Direct3D 8, DirectSound, DirectInput, kernel32...) is
 reimplemented on top of SDL2 and OpenGL.
 
@@ -169,6 +169,10 @@ fix instead.
 - **macOS**: the launcher builds for Apple Silicon with `tools/build-macos.sh`, and `tools/make-macos-app.sh` packs
   it into `sh3-pc.app` ([macOS](#macos)); **Play** starts the copy's own `sh3.exe` through Wine. The recompiled game
   itself does not build for macOS: its renderer needs OpenGL 4.3, and macOS offers 4.1.
+- **Android**: `tools/build-android.sh` builds the launcher as an arm64-v8a APK on SDL2's `android-project` with
+  the scaffold in `android/` ([Android](#android), [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). On Android the
+  launcher draws through SDL's renderer and takes touch (swipes and taps) and the back button; it is the launcher
+  only, so **Play cannot start the game** on Android (the renderer needs OpenGL 4.3, where Android has OpenGL ES).
 - **Mods**: a `mods/` folder next to the game, with loose-file overrides for any file the game reads and **HD
   texture packs** ([MODDING.md](MODDING.md)). No game content ships with them; a pack is built from your own copy
   with `tools/make_hd_pack.py`.
@@ -186,6 +190,12 @@ fix instead.
   loads, `glClipControl`, is optional now); the port's own folder comes from `_NSGetExecutablePath`, Mach-O gets the
   bridge list Windows has, the folder dialog is `osascript` and Play runs the copy's own `sh3.exe` through Wine.
   See [macOS](#macos).
+- **Android launcher.** `tools/build-android.sh` builds a launcher-only arm64-v8a APK on SDL2's `android-project`
+  with the scaffold in `android/` (package `org.phoenixd123.sh3pc`): the launcher presents its canvas through
+  SDL's renderer on Android (no GL context of its own), takes touch swipes and taps and the Android back button,
+  keeps its files in `Android/data/org.phoenixd123.sh3pc/files/recompdata`, and `src/d3d8/gl.h` gets an OpenGL
+  ES 3.0 branch with stand-ins for the desktop-only calls the renderer's code names (the renderer compiles, but
+  it is OpenGL 4.3 core, so the game does not run on Android in this build). See [Android](#android).
 - **Windows build.** The recompiled code is portable C, so the Switch's ARM64 build and the PC's x86-64 build run
   the same functions. What was missing was the platform layer: `src/runtime/host.c` now has a Win32 thread, arena,
   crash-handler and backtrace backend, `src/runtime/win_posix.c` supplies the locks, clock and folder listing, and
@@ -700,10 +710,27 @@ not been tried with the real game or a real Wine on a Mac.
 
 ## Android
 
-**Not supported**, and no release has anything for it. Three things stand in the way: the renderer is desktop
-OpenGL 4.3 with GLSL 4.30, and Android has OpenGL ES only; the launcher's menus take a keyboard or a gamepad, with
-no touch input; and the game's code has to be recompiled on a PC from your own `sh3.exe`. An Android port needs an
-OpenGL ES renderer, touch controls and shared-storage access before anything else can run.
+The release holds `sh3-pc-1.19.5-Android-arm64-v8a.apk` for arm64-v8a Android devices, built from the same tree
+with `tools/build-android.sh` ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). It is the launcher-only build,
+signed with the Android debug key (as the debug build is), so it installs directly; a debug build made on another
+machine has a different key, so uninstall it before installing one of those. The APK is for sideloading, not for a
+store.
+
+**It is not a playable port.** The game's renderer is desktop OpenGL 4.3 with GLSL 4.30, and Android has OpenGL
+ES only; the game's code is recompiled from your own `sh3.exe` on a PC; and Android cannot run the copy's own
+`sh3.exe` (no Wine). **On Android, Play cannot start the game**: the menu says so and `sh3-pc.log` records it.
+
+What the APK is: the launcher itself, with the warning screen, the menu, Options (Resolution, Game threads,
+Widescreen, Filter, Camera), the credits roll and Christmas mode, drawn through SDL's renderer (a streaming
+texture, no GL context) and controlled by touch: swipe up/down moves the selection, swipe left/right changes an
+option, a tap picks, the Android back button goes back; a gamepad also works. Its files go to
+`Android/data/org.phoenixd123.sh3pc/files/recompdata` on the device, which is also its working folder. Options >
+Game folder is not available in this build.
+
+**The APK was not installed or run on a device or emulator.** Touch input, the SDL renderer presentation and the
+storage folder are untested on a phone. What was checked: the APK's package (`org.phoenixd123.sh3pc`), version
+name, SDK levels, contents and signatures, and that its native libraries are AArch64 ELF files with every symbol
+resolved at link time.
 
 ## RecompLauncher
 
@@ -771,7 +798,8 @@ widescreen patches to it and recompiles it. Windows has its own page: [docs/BUIL
 
 Requirements: Python 3, CMake, Ninja, and for the Switch build podman (or a local devkitPro install with devkitA64,
 libnx, switch-sdl2 and switch-mesa). For the Linux build, the SDL2 development files; for the macOS launcher,
-Homebrew's SDL2 and CMake ([macOS](#macos)).
+Homebrew's SDL2 and CMake ([macOS](#macos)). For the Android launcher, JDK 17, the Android SDK and NDK, and the
+SDL2 source tree ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)).
 
 ```sh
 git clone https://github.com/phoenixd123/sh3-pc && cd sh3-pc   # or your fork
@@ -786,6 +814,7 @@ cmake -S . -B build/linux -G Ninja && cmake --build build/linux    # Linux build
 build/linux/sh3 game
 
 bash tools/build-macos.sh               # macOS launcher only -> build/macos/sh3 (see macOS)
+bash tools/build-android.sh             # Android launcher only -> dist/sh3-pc-<version>-Android-arm64-v8a.apk (see Android)
 ```
 
 On Windows the same CMake build works with MSYS2's mingw-w64 toolchain and SDL2; the details, and what the

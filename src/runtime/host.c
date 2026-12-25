@@ -241,7 +241,9 @@ void host_backtrace(int fd) { (void)fd; }
 #include <unistd.h>
 #include <errno.h>
 #include <sys/mman.h>
-#include <execinfo.h>
+#ifndef __ANDROID__
+#include <execinfo.h>  /* bionic has no backtrace(3) */
+#endif
 #ifndef MAP_ANONYMOUS
 #define MAP_ANONYMOUS MAP_ANON  /* macOS spells it MAP_ANON */
 #endif
@@ -346,7 +348,11 @@ void host_crash_handlers(void (*on_crash)(uintptr_t addr)) {
 }
 
 void host_backtrace(int fd) {
+#ifdef __ANDROID__
+    (void)fd;  /* bionic has no backtrace(3): the crash log names the address and the registers only */
+#else
     void *bt[48];
     backtrace_symbols_fd(bt, backtrace(bt, 48), fd);
+#endif
 }
 #endif

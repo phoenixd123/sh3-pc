@@ -116,3 +116,19 @@ Silent Hill 3: Rebirth, the hex edit that cuts the list to sixteen). Injecting a
 game is what antivirus software flags, and it cannot be tested here without the game, so this project takes the
 route it can stand behind: it recompiles that executable, and the recompiled port has the sixteen-mode list and
 the `WM_DISPLAYCHANGE` answer the 2003 build lacks (`docs/BUILD-WINDOWS.md`).
+
+### 8. The Android APK is the launcher only and is not run on a device
+
+The 1.19.5 release has `sh3-pc-1.19.5-Android-arm64-v8a.apk` (package `org.phoenixd123.sh3pc`), built by
+`tools/build-android.sh` from the same tree ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). It compiles on
+Windows (Git Bash, JDK 17, Android SDK, NDK 25.2.9519653, SDL2 2.30.9) and produces an arm64-v8a APK holding
+`classes.dex`, `lib/arm64-v8a/libmain.so` (exports `SDL_main`) and `lib/arm64-v8a/libSDL2.so`, with every symbol
+resolved at link time.
+
+**What it is not:** it has not been installed or run on a device or emulator, and it is the launcher only. The
+game's renderer needs desktop OpenGL 4.3 core with GLSL 4.30 where Android has OpenGL ES only, so the game's code
+is not ported; and Android cannot run the copy's own `sh3.exe` (no Wine). Play on Android says so on the menu.
+Touch input, the SDL renderer presentation and the external storage folder have not been tried on a phone.
+
+**What a fix needs:** a device or emulator to test the launcher on, and for the game an OpenGL ES renderer
+(GLSL ES shaders, the desktop-only calls replaced).

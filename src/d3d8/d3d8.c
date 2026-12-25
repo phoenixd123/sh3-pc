@@ -140,6 +140,11 @@ static void device_reset(uint32_t pp);
 
 /* The GL context, made by the launcher or the first CreateDevice. */
 void gl_context_open(void) {
+#ifdef __ANDROID__
+    /* The launcher draws through SDL's renderer and opens no GL context. The game's renderer needs OpenGL 4.3
+     * core (GLSL 4.30, glClipControl), which Android does not have. */
+    rt_fatal("this Android build has no game renderer (OpenGL 4.3 core); only the launcher runs");
+#else
     static SDL_GLContext ctx;
     if (ctx) return;
     /* 4.5 core has glClipControl; older contexts are tried so the log says what the driver offers. macOS offers
@@ -165,6 +170,7 @@ void gl_context_open(void) {
 #endif
     SDL_GL_SetSwapInterval(rt_vsync ? 1 : 0);
     gl_load();
+#endif
 }
 
 /* vsync=0 in sh3.ini turns the frame limit off (rt_core.c read_ini, before the game starts). */
