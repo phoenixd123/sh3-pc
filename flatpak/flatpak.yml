@@ -22,7 +22,8 @@ jobs:
       - name: flatpak, flatpak-builder, runtime and SDK
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          # elfutils: flatpak-builder runs eu-strip on the built modules
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder elfutils debugedit
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
 

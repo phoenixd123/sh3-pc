@@ -701,10 +701,11 @@ bash tools/make-flatpak.sh                 # -> dist/sh3-pc-1.20.0-Linux-x64.fla
 The manifest is `flatpak/org.phoenixd123.sh3pc.yml` (runtime `org.freedesktop.Platform//23.08`, SDL2 2.30.9 built
 from its release tarball, the launcher from this tree), with `flatpak/org.phoenixd123.sh3pc.desktop`, the
 AppStream metainfo `flatpak/org.phoenixd123.sh3pc.metainfo.xml`, `assets/icon.png` and `recomplauncher.json`.
-Building it needs `flatpak`, `flatpak-builder` and that runtime and SDK. On CI's Ubuntu runner the AppImage job
-does this too: `tools/make-appimage.sh` installs them, runs `tools/make-flatpak.sh` after packing the AppImage
-and puts the bundle into the tarball, so the `sh3-pc-1.20.0-Linux-x64-flatpak.tar.gz` artifact carries it to the
-1.20.0 release (`sh3-pc-1.20.0-Linux-x64.flatpak`). `flatpak/flatpak.yml` is a separate GitHub Actions workflow
+Building it needs `flatpak`, `flatpak-builder`, `eu-strip` from `elfutils` (Debian/Ubuntu: `sudo apt install
+elfutils`) and that runtime and SDK. On CI's Ubuntu runner the AppImage job does this too: `tools/make-appimage.sh`
+installs them, runs `tools/make-flatpak.sh` after packing the AppImage and puts the bundle into the tarball, so
+the `linux-appimage` artifact's `sh3-pc-1.20.0-Linux-x64.tar.gz` carries it to the 1.20.0 release
+(`sh3-pc-1.20.0-Linux-x64.flatpak`); a Flatpak failure there stops the job. `flatpak/flatpak.yml` is a separate GitHub Actions workflow
 for the same job; it sits beside the manifest because the release token could not add files under
 `.github/workflows/` (no `workflow` scope): copy it to `.github/workflows/flatpak.yml` if you want it on its own.
 

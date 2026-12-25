@@ -89,6 +89,9 @@ grep -q "bash tools/make-flatpak.sh" README.md || bad "the README does not say h
 # The Linux AppImage job's script builds the Flatpak on CI and puts it in the tarball the workflow uploads.
 grep -q "bash tools/make-flatpak.sh" tools/make-appimage.sh || bad "tools/make-appimage.sh does not build the Flatpak bundle on CI"
 grep -q "sh3-pc-\$VERSION-Linux-x64.flatpak" tools/make-appimage.sh || bad "tools/make-appimage.sh does not carry the .flatpak in the tarball"
+grep -q "elfutils" tools/make-appimage.sh || bad "tools/make-appimage.sh does not install elfutils (eu-strip) for flatpak-builder"
+grep -q "elfutils" flatpak/flatpak.yml || bad "flatpak/flatpak.yml does not install elfutils (eu-strip) for flatpak-builder"
+grep -q "eu-strip" tools/make-flatpak.sh || bad "tools/make-flatpak.sh does not name eu-strip (elfutils)"
 grep -q 'FLATPAK_ID' src/runtime/rt_core.c || bad "the launcher does not move its settings folder inside a Flatpak"
 grep -q 'SH3_HOME' src/runtime/rt_core.c || bad "the Linux side ignores SH3_HOME"
 grep -q "set(PORT_VERSION \"$VER\"" CMakeLists.txt || bad "CMakeLists.txt's PORT_VERSION is not $VER (updater.h says $VER)"

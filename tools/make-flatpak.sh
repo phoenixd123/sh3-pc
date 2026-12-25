@@ -6,7 +6,8 @@
 #
 # Needs flatpak, flatpak-builder, and the freedesktop runtime and SDK the manifest names:
 #   flatpak install --user flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
-# (a system-wide install works too: flatpak-builder then runs without --user).
+# (a system-wide install works too: flatpak-builder then runs without --user). It also needs `eu-strip` from
+# `elfutils` (Debian/Ubuntu: sudo apt install elfutils).
 #
 # The manifest is flatpak/org.phoenixd123.sh3pc.yml: it builds SDL2 2.30.9 from its release tarball and the
 # launcher from this tree, and installs the desktop entry, the AppStream metainfo, the icon and
@@ -35,8 +36,8 @@ for t in flatpak flatpak-builder; do
 done
 if [ -n "$missing" ]; then
     echo "missing:$missing"
-    echo "Install them first (Debian/Ubuntu: sudo apt install flatpak flatpak-builder; Fedora:"
-    echo "sudo dnf install flatpak flatpak-builder; Arch: sudo pacman -S flatpak flatpak-builder), then:"
+    echo "Install them first (Debian/Ubuntu: sudo apt install flatpak flatpak-builder elfutils; Fedora:"
+    echo "sudo dnf install flatpak flatpak-builder elfutils; Arch: sudo pacman -S flatpak flatpak-builder elfutils), then:"
     echo "  flatpak install --user flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08"
     echo "  bash tools/make-flatpak.sh"
     exit 1

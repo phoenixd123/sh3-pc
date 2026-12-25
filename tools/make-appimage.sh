@@ -120,21 +120,20 @@ mkdir -p dist
 APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$(uname -m) "$TOOL" --no-appstream "$APPDIR" "$OUT"
 chmod +x "$OUT"
 echo "built $OUT"
-# On the CI runner (the appimage workflow, CI=true, passwordless sudo) the Flatpak bundle is built too once
-# flatpak-builder can be installed, and put inside the tarball below so the workflow's dist/*.tar.gz artifact
-# carries it to the release. A local run without CI=true does not touch the system: build the bundle with
-# bash tools/make-flatpak.sh. A failure here only warns: the AppImage and the tarball are still built.
+# On the CI runner (the appimage workflow, CI=true, passwordless sudo) the Flatpak bundle is built too and put
+# inside the tarball below so the linux-appimage artifact's dist/*.tar.gz carries it to the release. A local run
+# without CI=true does not touch the system: build the bundle with bash tools/make-flatpak.sh. On the runner a
+# failure stops the script (the release then has no AppImage or tarball either, rather than a missing bundle):
+# flatpak-builder runs eu-strip from elfutils on the built modules, so elfutils is installed with it.
 if [ "${CI:-}" = "true" ] && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
     echo "CI runner: building the Flatpak bundle too"
-    if sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends flatpak flatpak-builder &&
-        flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&
-        flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08 &&
-        bash tools/make-flatpak.sh; then
-        cp "dist/sh3-pc-$VERSION-Linux-x64.flatpak" "$APPDIR/" &&
-            echo "the tarball carries sh3-pc-$VERSION-Linux-x64.flatpak"
-    else
-        echo "warning: the Flatpak bundle was not built on this runner"
-    fi
+    sudo apt-get update -qq
+    sudo apt-get install -y -qq --no-install-recommends flatpak flatpak-builder elfutils debugedit
+    flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
+    bash tools/make-flatpak.sh
+    cp "dist/sh3-pc-$VERSION-Linux-x64.flatpak" "$APPDIR/"
+    echo "the tarball carries sh3-pc-$VERSION-Linux-x64.flatpak"
 fi
 # The same folder as a tarball, for RecompLauncher's Linux fallback when an AppImage does not unpack.
 tar -czf "$TAR" -C "$APPDIR" .
