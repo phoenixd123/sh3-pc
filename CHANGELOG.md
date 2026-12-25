@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.19.5 - Merry Christmas: snow and a MERRY CHRISTMAS greeting in the launcher
+
+It is Christmas Day, and the launcher has a small present for December 24 and 25. Nothing in the game or in
+`sh3.ini` changes, and on every other day the launcher is the same as before.
+
+- **Christmas mode**: on Christmas Eve and Christmas Day the launcher has snow falling over the warning screen,
+  the menu and the credits roll (150 flakes in three depths, each drifting on its own lane as it falls), a
+  **MERRY CHRISTMAS** line over the logo on the menu (MERRY in green, CHRISTMAS in red, a gold star either side),
+  and a greeting at the end of the credits roll ("MERRY CHRISTMAS / and a Happy New Year"). The date comes from
+  the PC's own clock: `SH3_XMAS=0` turns the mode off on those days, and `SH3_XMAS=1` turns it on any day. When it
+  is on the log says `launcher: Christmas mode: ...`.
+- **`SH3_SHOT` frames are whole**: the launcher's `menu.ppm` debug frame is written beside its name and moved over
+  it, so a run killed in the middle of a dump leaves the last whole frame, not half of one.
+- **Tests and docs**: `tests/xmas_e2e.sh` (run by `tests/run.sh`) starts the real launcher with `SH3_XMAS=1` and
+  `SH3_XMAS=0` and checks the log line, the green, red and gold greeting centred over the logo, the snow in the
+  empty left margin, and that `SH3_XMAS=0` draws none of it. README (with the Christmas menu screenshot in
+  `docs/launcher-christmas.png`), `dist/README.txt` and the Debugging aids table describe the mode. The Windows
+  launcher was built and its screens were inspected as PPM frames here; the game was not run with the mode on,
+  and the Linux and macOS builds come from CI. Release files are now `sh3-pc-1.19.5-*`.
+
 ## 1.19.4 - CachyOS: native CPU build, Proton-CachyOS found, Wine run defaults
 
 CachyOS players run the launcher-only release on CachyOS, and Play starts the copy's own `sh3.exe` through Wine

@@ -8,7 +8,7 @@
 </div>
 <h1 align=center>Silent Hill 3 — PC (and Switch)</h1>
 
-<p align=center><b>1.19.4</b> — ported to PC by <b>phoenixd123</b></p>
+<p align=center><b>1.19.5</b> — ported to PC by <b>phoenixd123</b></p>
 
 <p align=center><a href="https://discord.gg/Wae7g6Tffn"><img alt="Discord: news, ports and help"
 src="https://img.shields.io/badge/Discord-join-5865F2?logo=discord&amp;logoColor=white"></a></p>
@@ -41,14 +41,15 @@ known bug is in **[BUGS.md](BUGS.md)**.
 
 <div align="center">
 
-| First launch | Credits |
-| --- | --- |
-| ![Warning screen](docs/launcher-splash.png) | ![Credits roll](docs/launcher-credits.png) |
+| First launch | Credits | Christmas |
+| --- | --- | --- |
+| ![Warning screen](docs/launcher-splash.png) | ![Credits roll](docs/launcher-credits.png) | ![Christmas menu](docs/launcher-christmas.png) |
 
 </div>
 
-Both are the port running from a build of this tree: the warning screen every launch starts with, and the credits
-roll (on the first launch, and again from the menu).
+All three are the port running from a build of this tree: the warning screen every launch starts with, the credits
+roll (on the first launch, and again from the menu), and the menu on December 24 and 25, with its snow and the
+MERRY CHRISTMAS line (see Features).
 
 **There are no gameplay screenshots here yet, because they cannot be made without the game.** Taking one is a
 single key: press **F12** in game and the frame it was pressed on is written to `screenshots/sh3-<date>-<time>.png`
@@ -141,6 +142,10 @@ fix instead.
 - **Launcher**: it asks for the game folder once and remembers it, then Play and Options before the game; Options changes the resolution and the game threads in `sh3.ini`
   on the console, and on Windows its **Game folder** and **Game disc or file** rows point the port at another
   install: the folder browser takes the install folder, the open-file dialog takes `sh3.exe` or a disc image.
+- **Merry Christmas**: on December 24 and 25 the launcher is in Christmas mode: snow falls over the warning
+  screen, the menu and the credits roll, a **MERRY CHRISTMAS** line sits over the logo, and the credits roll ends
+  with a greeting. Nothing in the game or in `sh3.ini` changes. `SH3_XMAS=0` turns it off on those days and
+  `SH3_XMAS=1` turns it on any day.
 - **A window by default, fullscreen when asked**: it starts as a window at `resolution=`; **Alt+Enter**
   switches, and **Options > Window** (`fullscreen=1`/`0`) sets what it starts in. Fullscreen is the desktop
   without a border. **Alt+F4** closes it from any screen, which a hung menu no longer blocks: the game is asked
@@ -538,7 +543,7 @@ front of this project.
 
 ```sh
 tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
-# -> dist/sh3-pc-1.19.4-Linux-x64.AppImage and dist/sh3-pc-1.19.4-Linux-x64.tar.gz
+# -> dist/sh3-pc-1.19.5-Linux-x64.AppImage and dist/sh3-pc-1.19.5-Linux-x64.tar.gz
 ```
 
 - The inside of an AppImage is read only, and the port writes its settings, saves and shader cache beside its own
@@ -558,7 +563,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   those dialogs installed, the port looks once in `~/Downloads`, `~/Desktop`, `~/Documents`, `~/Games` and the
   folder the 2003 installer makes under Wine, Steam's Proton and Lutris, and otherwise opens the launcher with no
   game; start it with the folder as its argument or set `SH3_DIR`
-  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.4-Linux-x64.AppImage`).
+  (`SH3_DIR="/path/to/Silent Hill 3" ./sh3-pc-1.19.5-Linux-x64.AppImage`).
 - **Play on Linux** starts the copy's own `sh3.exe` through Wine when one is installed (`wine`, `wine64` or
   `wine-stable` on `PATH`, or CachyOS's `/opt/wine-cachyos/bin/wine`), or through Steam's Proton when Wine is
   not there (the Steam folder, or a system-wide one such as CachyOS's `proton-cachyos-native` in
@@ -605,7 +610,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
 - **A hung Play can be stopped, and a stop keeps the game's settings**: the quickest way is the stop key above.
   The game also runs in a process group of its own; the launcher logs `launcher: game process id <n>` and keeps
   that group in `game.pid` in its settings folder while the game runs. From another terminal (the Super key opens
-  the desktop's launcher) run `./sh3-pc-1.19.4-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe`
+  the desktop's launcher) run `./sh3-pc-1.19.5-Linux-x64.AppImage --stop`, or `wineserver -k`, or end `sh3.exe`
   in the system monitor; closing the terminal the launcher was started from, or `kill <launcher>`, ends the game
   too. The 2003 `sh3.exe` empties `savedata/disp.ini` when it starts and writes it again only on a clean exit, and
   shows "A crash occurred the last time the game was played. Using safe graphics options." when it finds it empty
@@ -628,7 +633,7 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   colour bars on it. The launcher does not change the Wine prefix. The log now also says how long the game ran and
   how it ended: `launcher: the copy's own sh3.exe ran 42.0 s, then the stop key ended it`. To try Proton while
   Wine is installed, set **Options > Runner** to **Proton first** (or start the launcher with `SH3_RUNNER=proton`,
-  `SH3_RUNNER=proton ./sh3-pc-1.19.4-Linux-x64.AppImage`): Proton is then tried first (Proton Experimental when
+  `SH3_RUNNER=proton ./sh3-pc-1.19.5-Linux-x64.AppImage`): Proton is then tried first (Proton Experimental when
   several are there, and CachyOS's `proton-cachyos-native` from `/usr/share/steam/compatibilitytools.d`), with Wine
   as the fallback when there is none, and the log says `with Proton (...)`. For play on Linux that does not depend
   on Wine, build the port from your own copy (`bash tools/regen.sh`, `tools/build-linux.sh`).
@@ -638,8 +643,8 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
   `--appdir-only` stops after `build/AppDir` for another packer. `recomplauncher.json` is packed at the root of
   the AppImage, and the same folder is packed as the `.tar.gz`.
 
-**The releases have a launcher AppImage**: `sh3-pc-1.19.4-Linux-x64.AppImage` (and the same folder as
-`sh3-pc-1.19.4-Linux-x64.tar.gz`) on the
+**The releases have a launcher AppImage**: `sh3-pc-1.19.5-Linux-x64.AppImage` (and the same folder as
+`sh3-pc-1.19.5-Linux-x64.tar.gz`) on the
 [releases page](https://github.com/phoenixd123/sh3-pc/releases), built from this tree on Ubuntu 22.04 by
 [.github/workflows/appimage.yml](.github/workflows/appimage.yml), with SDL2 inside it so nothing has to be installed
 first. It is the launcher only: the game's code is recompiled from your own `sh3.exe`, so Play starts the copy's
@@ -653,7 +658,7 @@ there is no Linux machine in front of this project and no game copy. Say how it 
 
 ## macOS
 
-The release page has `sh3-pc-1.19.4-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
+The release page has `sh3-pc-1.19.5-macOS-arm64.zip`: unzip it, and `sh3-pc.app` is the launcher, the same one
 Windows and Linux get - Resolution, Window, Game threads, Widescreen, Filter and Camera, **Game folder**, Mods and
 Credits, with the game's own menu sounds. It is the launcher only, like the other release files: the game's code is
 recompiled from your own `sh3.exe`, and that renderer needs OpenGL 4.3 (`glClipControl`, GLSL 4.30) where macOS
@@ -662,7 +667,7 @@ through Wine instead.
 
 1. Install Wine for macOS (`brew install --cask wine-stable`, or Wine Devel / Wine Staging); a `wine`, `wine64` or
    `wine-stable` on `PATH` is used too.
-2. Unzip `sh3-pc-1.19.4-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
+2. Unzip `sh3-pc-1.19.5-macOS-arm64.zip` and put `sh3-pc.app` where you like. The build is signed ad-hoc, not
    notarized: the first time, right-click the app and choose **Open**, or clear the quarantine flag with
    `xattr -dr com.apple.quarantine sh3-pc.app`.
 3. Start it: a game folder beside `sh3-pc.app` is found without asking; otherwise the first run asks for the game
@@ -681,7 +686,7 @@ To build it on a Mac: `brew install sdl2 cmake`, then
 
 ```sh
 bash tools/build-macos.sh          # -> build/macos/sh3 (the launcher; -DLAUNCHER_ONLY=ON, no game code)
-bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.4-macOS-arm64.zip
+bash tools/make-macos-app.sh       # -> build/macos-app/sh3-pc.app and dist/sh3-pc-1.19.5-macOS-arm64.zip
 ```
 
 `tools/make-macos-app.sh` copies SDL2's dylib into `Contents/Frameworks`, points the executable at it with
@@ -825,6 +830,9 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
 - `modernized_e2e.sh`: the **Silent Hill 3 Modernized** row end to end, with the same stub standing in for a
   Modernized build in `mods/sh3-modernized/`: fourteen Downs reach the row, Return starts that build from its own
   folder, and the run passes only if the launcher logs the start, the watcher ends it and the launcher exits 0.
+- `xmas_e2e.sh`: Christmas mode on the real launcher: with `SH3_XMAS=1` the log names it, the menu frame has the
+  green, red and gold MERRY CHRISTMAS line centred over the logo and snow in the empty left margin, and the frame
+  differs from the plain menu; with `SH3_XMAS=0` the same run has no log line, no greeting and no snow.
 
 - `linux_smoke.sh`: the Linux launcher on CI's Linux runner (Xvfb), the AppImage included, with stub game folders:
   the folder found, picked by the stand-in dialogs and remembered, a refused folder, `--stop` through the AppImage,
@@ -902,6 +910,7 @@ To make a mod, see [MODDING.md](MODDING.md).
 | `SH3_KEYS="22:Return,30:Down+2"` | scripted key presses (seconds, key, optional hold); the window is hidden and the real keyboard ignored |
 | `SH3_SHOW=1` | keep the window visible during a scripted run |
 | `SH3_SHOT=dir`, `SH3_SHOT_EVERY=n` | dump frames as PPM (`tools/ppm2png.py`); in the launcher it keeps the latest screen in `menu.ppm` instead |
+| `SH3_XMAS=1`, `SH3_XMAS=0` | Christmas mode in the launcher (snow and the MERRY CHRISTMAS line) on any day, or off on December 24 and 25 |
 | `SH3_STATS=1` | frame rate and guest heap |
 | `SH3_TRACE=1` | log every bridged Windows call |
 | `SH3_PEEK=va,...` / `SH3_POKE=frame:va=value` | log guest dwords every 60 frames / write one |

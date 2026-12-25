@@ -11,6 +11,7 @@
 #include "updater.h" /* Check for updates: the newest release, downloaded and put in place */
 #include <SDL2/SDL.h>
 #include <math.h>
+#include <time.h>
 
 /* Who this port is by: the menu and the credits screen show it. CMake passes both in (PORT_AUTHOR, PORT_NAME);
  * these defaults are for a plain compile outside CMake. */
@@ -118,11 +119,12 @@ static int tex_w, tex_h;
 static void shot_if_asked(const uint32_t *px, int w, int h) {
     const char *dir = getenv("SH3_SHOT");
     static int n, said;
-    char path[700];
+    char path[700], tmp[720];
     FILE *f;
     if (!dir || !*dir || (n++ % 20)) return;
     snprintf(path, sizeof path, "%s/menu.ppm", dir);
-    if (!(f = fopen(path, "wb"))) return;
+    snprintf(tmp, sizeof tmp, "%s/menu.ppm.tmp", dir);
+    if (!(f = fopen(tmp, "wb"))) return;
     fprintf(f, "P6\n%d %d\n255\n", w, h);
     for (int i = 0; i < w * h; i++) {
         unsigned char b[3] = {(unsigned char)(px[i] & 0xFF), (unsigned char)((px[i] >> 8) & 0xFF),
@@ -130,6 +132,12 @@ static void shot_if_asked(const uint32_t *px, int w, int h) {
         fwrite(b, 1, 3, f);
     }
     fclose(f);
+    /* Moved over the name: a run killed in the middle of a dump leaves the last whole frame, not half of one. */
+#ifdef _WIN32
+    MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING);
+#else
+    rename(tmp, path);
+#endif
     if (!said) rt_log("launcher: writing the screen to %s", path), said = 1;
 }
 
@@ -550,6 +558,104 @@ static int poll_input(void) {
 #define C_SEL 0xFF1E28DCu   /* rgb(220, 40, 30) */
 #define C_RULE 0xFF4A4646u  /* rgb(70, 70, 74): the credits' rules */
 
+/* ---- Christmas ----
+ * On Christmas Eve and Christmas Day the launcher is in Christmas mode: snow falls over the warning screen, the
+ * menu and the credits roll, the menu has a "MERRY CHRISTMAS" line over the logo, and the credits roll ends with
+ * a greeting. SH3_XMAS=1 turns it on and SH3_XMAS=0 turns it off on any day (the tests use it). Nothing in the
+ * game and nothing in sh3.ini changes. */
+static int xmas;  /* set once in launcher_run */
+
+static int xmas_day(void) {
+    const char *e = getenv("SH3_XMAS");
+    if (e && *e) return strcmp(e, "0") != 0;
+    time_t t = time(NULL);
+    const struct tm *tm = localtime(&t);
+    return tm && tm->tm_mon == 11 && (tm->tm_mday == 24 || tm->tm_mday == 25);
+}
+
+/* "MERRY CHRISTMAS" for the top of the menu: MERRY in green, CHRISTMAS in the menu's red, a gold star either
+ * side. Centred, with the credits' letterspacing. */
+static void xmas_greeting(int y, int size) {
+    static const struct { const char *s; uint32_t c; } part[] = {
+        {"*", 0xFF78C8F0u},         /* gold: rgb(240, 200, 120) */
+        {"MERRY", 0xFF5ABE3Cu},     /* green: rgb(60, 190, 90) */
+        {"CHRISTMAS", 0xFF1E28DCu}, /* red: rgb(220, 40, 30), the menu's highlight */
+        {"*", 0xFF78C8F0u},
+    };
+    const int track = size / 4, adv = (int)(36 * size / 80.0f + 0.5f), gap = adv;
+    int w[4], total = 0;
+    for (int i = 0; i < 4; i++) {
+        w[i] = (int)strlen(part[i].s) * (adv + track) - track;
+        total += w[i] + (i ? gap : 0);
+    }
+    int x = (CW - total) / 2;
+    for (int i = 0; i < 4; i++) {
+        glyph_track = track;
+        text(x, y, size, part[i].c, part[i].s);
+        glyph_track = 0;
+        x += w[i] + gap;
+    }
+}
+
+/* The snow: 150 flakes in three depths (far ones small and slow, near ones big and fast), each swaying around
+ * its own lane, so the fall is not straight down. snow_draw() moves them by the time since its last call and
+ * blends them onto the canvas, over whatever screen is there. */
+#define N_SNOW 150
+typedef struct { float x, y, vy, phase, sway, r, a; } Flake;
+static Flake flake[N_SNOW];
+static uint32_t flake_seed = 0x5EEDC0DEu;
+
+static float flake_rand(void) {  /* 0..1: xorshift32, the same snow every run */
+    flake_seed ^= flake_seed << 13;
+    flake_seed ^= flake_seed >> 17;
+    flake_seed ^= flake_seed << 5;
+    return (flake_seed & 0xFFFFFF) / 16777216.0f;
+}
+
+static void snow_draw(void) {
+    static Uint64 last;
+    Uint64 now = SDL_GetTicks64();
+    float dt = last ? (float)(now - last) / 1000.0f : 0.0f;
+    last = now;
+    if (dt > 0.1f) dt = 0.1f;  /* a dragged window or a screen change does not make the snow jump */
+    for (int i = 0; i < N_SNOW; i++) {
+        Flake *f = &flake[i];
+        if (!f->vy) {  /* first frame: scatter the flakes over the screen */
+            float z = flake_rand();
+            f->x = flake_rand() * CW;
+            f->y = flake_rand() * CH;
+            f->vy = 18 + 66 * z;
+            f->sway = 6 + 24 * z;
+            f->phase = flake_rand() * 6.2831853f;
+            f->r = 0.8f + 1.9f * z;
+            f->a = 110 + 130 * z;
+        }
+        f->phase += dt * (0.5f + f->vy * 0.012f);
+        f->y += f->vy * dt;
+        if (f->y > CH + f->r) {
+            f->y = -f->r;
+            f->x = flake_rand() * CW;
+        }
+        float x = f->x + sinf(f->phase) * f->sway, r2 = f->r * f->r;
+        int x0 = (int)floorf(x - f->r), x1 = (int)ceilf(x + f->r);
+        int y0 = (int)floorf(f->y - f->r), y1 = (int)ceilf(f->y + f->r);
+        for (int py = y0; py <= y1; py++) {
+            if (py < 0 || py >= CH) continue;
+            for (int px = x0; px <= x1; px++) {
+                if (px < 0 || px >= CW) continue;
+                float dx = px - x, dy = py - f->y, d2 = dx * dx + dy * dy;
+                if (d2 >= r2) continue;
+                uint32_t k = (uint32_t)(f->a * (1 - d2 / r2));  /* soft edge: full in the middle, clear at the rim */
+                uint32_t *d = &canvas[py * CW + px];
+                for (int sh = 0; sh < 24; sh += 8) {
+                    uint32_t c = (*d >> sh) & 0xFF;
+                    *d = (*d & ~(0xFFu << sh)) | (c + (255 - c) * k / 255) << sh;
+                }
+            }
+        }
+    }
+}
+
 static uint32_t *logo_px;
 static int logo_w, logo_h;
 
@@ -574,6 +680,10 @@ static void draw_menu(int sel) {
     else
 #endif
     text_c(700, 22, C_DIM, "Enter: select    M: mods    Esc: back");
+    if (xmas) {
+        xmas_greeting(126, 26);
+        snow_draw();
+    }
 }
 
 /* ---- credits ---- */
@@ -609,6 +719,15 @@ static const Credit credit_roll[] = {
 };
 #define N_CREDITS (int)(sizeof credit_roll / sizeof *credit_roll)
 
+/* In Christmas mode the roll ends with this greeting. */
+static const Credit xmas_roll[] = {
+    {CR_GAP, NULL},
+    {CR_GAP, NULL},
+    {CR_LABEL, "MERRY CHRISTMAS"},
+    {CR_VALUE, "and a Happy New Year"},
+};
+#define N_XMAS_ROLL (int)(sizeof xmas_roll / sizeof *xmas_roll)
+
 /* How much of the roll one entry takes, drawn or not. */
 static int credit_h(int kind) {
     switch (kind) {
@@ -642,6 +761,7 @@ static void credit(const Credit *c, int *y, int draw) {
 static int credits_height(void) {
     int y = 0;
     for (int i = 0; i < N_CREDITS; i++) credit(&credit_roll[i], &y, 0);
+    if (xmas) for (int i = 0; i < N_XMAS_ROLL; i++) credit(&xmas_roll[i], &y, 0);
     return y;
 }
 
@@ -652,6 +772,7 @@ static void draw_credits(int top) {
     layer = canvas;
     int y = top;
     for (int i = 0; i < N_CREDITS; i++) credit(&credit_roll[i], &y, 1);
+    if (xmas) for (int i = 0; i < N_XMAS_ROLL; i++) credit(&xmas_roll[i], &y, 1);
     static uint8_t mask[CH];
     static int ready;
     if (!ready) {
@@ -669,6 +790,7 @@ static void draw_credits(int top) {
             *d = 0xFF000000u | ((*d & 0xFF00FFu) * k >> 8 & 0xFF00FFu) | ((*d & 0xFF00u) * k >> 8 & 0xFF00u);
         }
     }
+    if (xmas) snow_draw();
 }
 
 /* The marker file that makes the credits a first-launch screen: in RecompLauncher's data folder when the launcher
@@ -1128,15 +1250,20 @@ static void splash(const uint8_t *img, const uint8_t *end, Uint64 wait_ms, const
     image(px, w, h, (CW - dw) / 2, (CH - dh) / 2, dw, dh);
     free(px);
     fade(1);
-    Uint64 t0 = SDL_GetTicks64();
-    while (SDL_GetTicks64() - t0 < wait_ms) { poll_input(); present(canvas, CW, CH); }
     static uint32_t pic[CW * CH];
     memcpy(pic, canvas, sizeof pic);
+    Uint64 t0 = SDL_GetTicks64();
+    while (SDL_GetTicks64() - t0 < wait_ms) {
+        poll_input();
+        if (xmas) { memcpy(canvas, pic, sizeof pic); snow_draw(); SDL_Delay(16); }
+        present(canvas, CW, CH);
+    }
     for (Uint64 t1 = SDL_GetTicks64(), t = 0; poll_input() != IN_OK || t < FADE_MS;) {
         t = SDL_GetTicks64() - t1;
         int k = t >= FADE_MS ? 256 : (int)(t * 256 / FADE_MS);  /* the text's colour from black up */
         memcpy(canvas, pic, sizeof pic);
         text_c(CH - 40, 32, rgb(235 * k >> 8, 235 * k >> 8, 235 * k >> 8), "Press Enter or A");  /* the picture's corners are taken */
+        if (xmas) { snow_draw(); SDL_Delay(16); }
         present(canvas, CW, CH);
     }
     sound(SND_OK);
@@ -1523,6 +1650,8 @@ void launcher_run(void) {
     /* Scripted runs (SH3_KEYS) go straight to the game; SH3_LAUNCHER=1 keeps the launcher for testing it. */
     if (getenv("SH3_KEYS") && !getenv("SH3_LAUNCHER")) { rt_game_setup(); return; }
 #endif
+    xmas = xmas_day();
+    if (xmas) rt_log("launcher: Christmas mode: snow over the warning screen, the menu and the credits, and a MERRY CHRISTMAS greeting (SH3_XMAS=0 turns it off)");
     ini_load();  /* before the window: fullscreen= has to be known when it is created */
     rt_window_open();
     gl_context_open();
@@ -1552,7 +1681,7 @@ void launcher_run(void) {
 #endif
     fade(1);
     for (int sel = 0, dirty = 0;; ) {
-        if (dirty) { draw_menu(sel); dirty = 0; }
+        if (dirty || xmas) { draw_menu(sel); dirty = 0; }  /* in Christmas mode every frame redraws: the snow moves */
         present(canvas, CW, CH);
 #ifdef _WIN32
         /* Auto update: the check that ran while the warning screen was up found a newer release, so offer it
@@ -1627,6 +1756,7 @@ void launcher_run(void) {
             draw_menu(sel);
             fade(1);
         }
+        if (xmas && in == IN_NONE) SDL_Delay(16);  /* about 60 frames a second, for smooth snow */
     }
     /* leave GL as the game expects a new context: framebuffer 0, nothing bound */
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
