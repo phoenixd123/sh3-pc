@@ -561,14 +561,19 @@ static int poll_input(void) {
 /* ---- Christmas ----
  * On Christmas Eve and Christmas Day the launcher is in Christmas mode: snow falls over the warning screen, the
  * menu and the credits roll, the menu has a "MERRY CHRISTMAS" line over the logo, and the credits roll ends with
- * a greeting. SH3_XMAS=1 turns it on and SH3_XMAS=0 turns it off on any day (the tests use it). Nothing in the
- * game and nothing in sh3.ini changes. */
+ * a greeting. SH3_XMAS=1 (also on, yes, true) turns it on and SH3_XMAS=0 (also off, no, false) turns it off on
+ * any day (the tests use it). Nothing in the game and nothing in sh3.ini changes. */
 static int xmas;  /* set once in launcher_run */
 
 static int xmas_day(void) {
+    static const char *const on[] = {"1", "on", "yes", "true"}, *const off[] = {"0", "off", "no", "false"};
     const char *e = getenv("SH3_XMAS");
-    if (e && *e) return strcmp(e, "0") != 0;
-    time_t t = time(NULL);
+    if (e && *e)
+        for (int i = 0; i < 4; i++) {
+            if (!strcasecmp(e, on[i])) return 1;
+            if (!strcasecmp(e, off[i])) return 0;
+        }
+    time_t t = time(NULL);  /* no SH3_XMAS, or a value not understood: the date decides */
     const struct tm *tm = localtime(&t);
     return tm && tm->tm_mon == 11 && (tm->tm_mday == 24 || tm->tm_mday == 25);
 }
@@ -597,9 +602,9 @@ static void xmas_greeting(int y, int size) {
     }
 }
 
-/* The snow: 150 flakes in three depths (far ones small and slow, near ones big and fast), each swaying around
- * its own lane, so the fall is not straight down. snow_draw() moves them by the time since its last call and
- * blends them onto the canvas, over whatever screen is there. */
+/* The snow: 150 flakes, from small slow ones far off to big fast ones near, each swaying around its own lane,
+ * so the fall is not straight down. snow_draw() moves them by the time since its last call and blends them onto
+ * the canvas, over whatever screen is there. */
 #define N_SNOW 150
 typedef struct { float x, y, vy, phase, sway, r, a; } Flake;
 static Flake flake[N_SNOW];

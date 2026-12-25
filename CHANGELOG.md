@@ -6,16 +6,19 @@ It is Christmas Day, and the launcher has a small present for December 24 and 25
 `sh3.ini` changes, and on every other day the launcher is the same as before.
 
 - **Christmas mode**: on Christmas Eve and Christmas Day the launcher has snow falling over the warning screen,
-  the menu and the credits roll (150 flakes in three depths, each drifting on its own lane as it falls), a
+  the menu and the credits roll (150 flakes, from small slow ones far off to big fast ones near, each drifting on
+  its own lane as it falls), a
   **MERRY CHRISTMAS** line over the logo on the menu (MERRY in green, CHRISTMAS in red, a gold star either side),
   and a greeting at the end of the credits roll ("MERRY CHRISTMAS / and a Happy New Year"). The date comes from
-  the PC's own clock: `SH3_XMAS=0` turns the mode off on those days, and `SH3_XMAS=1` turns it on any day. When it
-  is on the log says `launcher: Christmas mode: ...`.
+  the PC's own clock: `SH3_XMAS=0` (also `off`, `no`, `false`) turns the mode off on those days, and `SH3_XMAS=1`
+  (also `on`, `yes`, `true`) turns it on any day; any other value follows the date. When it is on the log says
+  `launcher: Christmas mode: ...`.
 - **`SH3_SHOT` frames are whole**: the launcher's `menu.ppm` debug frame is written beside its name and moved over
   it, so a run killed in the middle of a dump leaves the last whole frame, not half of one.
 - **Tests and docs**: `tests/xmas_e2e.sh` (run by `tests/run.sh`) starts the real launcher with `SH3_XMAS=1` and
   `SH3_XMAS=0` and checks the log line, the green, red and gold greeting centred over the logo, the snow in the
-  empty left margin, and that `SH3_XMAS=0` draws none of it. README (with the Christmas menu screenshot in
+  empty left margin, that `SH3_XMAS=0` draws none of it, and the `on` and `false` spellings in the log. README
+  (with the Christmas menu screenshot in
   `docs/launcher-christmas.png`), `dist/README.txt` and the Debugging aids table describe the mode. The Windows
   launcher was built and its screens were inspected as PPM frames here; the game was not run with the mode on,
   and the Linux and macOS builds come from CI. Release files are now `sh3-pc-1.19.5-*`.

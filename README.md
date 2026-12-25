@@ -144,8 +144,8 @@ fix instead.
   install: the folder browser takes the install folder, the open-file dialog takes `sh3.exe` or a disc image.
 - **Merry Christmas**: on December 24 and 25 the launcher is in Christmas mode: snow falls over the warning
   screen, the menu and the credits roll, a **MERRY CHRISTMAS** line sits over the logo, and the credits roll ends
-  with a greeting. Nothing in the game or in `sh3.ini` changes. `SH3_XMAS=0` turns it off on those days and
-  `SH3_XMAS=1` turns it on any day.
+  with a greeting. Nothing in the game or in `sh3.ini` changes. `SH3_XMAS=0` (or `off`, `no`, `false`) turns it
+  off on those days and `SH3_XMAS=1` (or `on`, `yes`, `true`) turns it on any day.
 - **A window by default, fullscreen when asked**: it starts as a window at `resolution=`; **Alt+Enter**
   switches, and **Options > Window** (`fullscreen=1`/`0`) sets what it starts in. Fullscreen is the desktop
   without a border. **Alt+F4** closes it from any screen, which a hung menu no longer blocks: the game is asked
@@ -910,7 +910,7 @@ To make a mod, see [MODDING.md](MODDING.md).
 | `SH3_KEYS="22:Return,30:Down+2"` | scripted key presses (seconds, key, optional hold); the window is hidden and the real keyboard ignored |
 | `SH3_SHOW=1` | keep the window visible during a scripted run |
 | `SH3_SHOT=dir`, `SH3_SHOT_EVERY=n` | dump frames as PPM (`tools/ppm2png.py`); in the launcher it keeps the latest screen in `menu.ppm` instead |
-| `SH3_XMAS=1`, `SH3_XMAS=0` | Christmas mode in the launcher (snow and the MERRY CHRISTMAS line) on any day, or off on December 24 and 25 |
+| `SH3_XMAS=1`, `SH3_XMAS=0` | Christmas mode in the launcher (snow and the MERRY CHRISTMAS line) on any day, or off on December 24 and 25; `on`, `yes`, `true` and `off`, `no`, `false` work too |
 | `SH3_STATS=1` | frame rate and guest heap |
 | `SH3_TRACE=1` | log every bridged Windows call |
 | `SH3_PEEK=va,...` / `SH3_POKE=frame:va=value` | log guest dwords every 60 frames / write one |

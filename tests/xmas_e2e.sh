@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Christmas mode, end to end: with SH3_XMAS=1 the launcher log says so, the menu has the MERRY CHRISTMAS greeting
 # (green MERRY, red CHRISTMAS, a gold star either side, centred over the logo) and snow on the screen; with
-# SH3_XMAS=0 the same run has no Christmas line, no greeting and no snow. On December 24 and 25 the mode is on
-# without SH3_XMAS, and SH3_XMAS=0 turns it off on those days.
+# SH3_XMAS=0 the same run has no Christmas line, no greeting and no snow. SH3_XMAS also takes on/yes/true and
+# off/no/false. On December 24 and 25 the mode is on without SH3_XMAS, and SH3_XMAS=0 turns it off on those days.
 #
 #   bash tests/xmas_e2e.sh    (bash tests/run.sh does this after building the launcher)
 #
@@ -34,6 +34,18 @@ done
 
 grep -q "launcher: Christmas mode:" "$OUT/on/run.log" || bad "SH3_XMAS=1 did not put the launcher in Christmas mode"
 grep -q "launcher: Christmas mode:" "$OUT/off/run.log" && bad "SH3_XMAS=0 still logged Christmas mode"
+# The other spellings, in the log only: the launcher says which mode it is in as soon as it starts.
+for value in on false; do
+    mkdir -p "$OUT/v_$value"
+    cp build/wcheck/sh3.exe "$OUT/v_$value/sh3-pc-launcher.exe" || exit 1
+    cp dist/SDL2.dll "$OUT/v_$value/" || exit 1
+    printf 'resolution=1280x720\nfullscreen=0\nmute=1\nautoupdate=0\n' > "$OUT/v_$value/sh3.ini"
+    touch "$OUT/v_$value/port-credits"
+    ( cd "$OUT/v_$value" && SH3_XMAS=$value SH3_LAUNCHER=1 SH3_KEYS="20:Return" \
+        timeout -s KILL 2 ./sh3-pc-launcher.exe > run.log 2>&1 )
+done
+grep -q "launcher: Christmas mode:" "$OUT/v_on/run.log" || bad "SH3_XMAS=on did not put the launcher in Christmas mode"
+grep -q "launcher: Christmas mode:" "$OUT/v_false/run.log" && bad "SH3_XMAS=false still logged Christmas mode"
 grep -q "launcher: scripted key .* at 6.0s" "$OUT/on/run.log" || bad "the scripted Return did not pass the warning screen"
 grep -q "launcher: scripted key .* at 6.0s" "$OUT/off/run.log" || bad "the scripted Return did not pass the warning screen (off)"
 
