@@ -47,8 +47,9 @@ jobs:
           printf 'stub' > "$PWD/flatpak-smoke/game/sh3.exe"
           touch "$PWD/flatpak-smoke/game/port-credits"
           printf 'resolution=1280x720\nfullscreen=0\nautoupdate=0\n' > "$PWD/flatpak-smoke/game/sh3.ini"
-          # flatpak run does not pass the host's variables into the sandbox: name the ones the launcher needs.
-          xvfb-run -a dbus-run-session -- timeout -s KILL 20 flatpak run --user \
+          # Name the variables the launcher needs in the sandbox explicitly, so the run does not depend on the
+          # runner's environment; --die-with-parent ends the sandbox when timeout kills flatpak run.
+          xvfb-run -a dbus-run-session -- timeout -s KILL 20 flatpak run --user --die-with-parent \
             --filesystem="$PWD/flatpak-smoke:rw" --env=SH3_HOME="$PWD/flatpak-smoke/home" \
             --env=SDL_AUDIODRIVER=dummy --env=SDL_VIDEODRIVER=x11 --env=LIBGL_ALWAYS_SOFTWARE=1 \
             org.phoenixd123.sh3pc --game "$PWD/flatpak-smoke/game" > flatpak-smoke/run.log 2>&1 || true

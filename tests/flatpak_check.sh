@@ -99,8 +99,10 @@ grep -q "set(PORT_VERSION \"$VER\"" CMakeLists.txt || bad "CMakeLists.txt's PORT
 # the 1.20.0 release had no "workflow" scope, so the workflow file is added in the GitHub web editor or with
 # another token; once it is there, the two files must not drift apart.
 if [ -f .github/workflows/flatpak.yml ]; then
-    cmp -s flatpak/flatpak.yml .github/workflows/flatpak.yml ||
-        bad ".github/workflows/flatpak.yml differs from flatpak/flatpak.yml"
+    # Compared without CR and without caring about a missing final newline (the web editor may add or drop it).
+    a=$(tr -d '\r' < flatpak/flatpak.yml)
+    b=$(tr -d '\r' < .github/workflows/flatpak.yml)
+    [ "$a" = "$b" ] || bad ".github/workflows/flatpak.yml differs from flatpak/flatpak.yml"
 fi
 
 if [ "$fail" = 0 ]; then echo "flatpak: the files, the desktop entry, the metainfo and the version ($VER) agree"; fi
