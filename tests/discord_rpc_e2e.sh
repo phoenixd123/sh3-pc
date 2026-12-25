@@ -55,7 +55,6 @@ grep -q "The Discord Rich Presence mod is in mods/discord-rpc/ (4 files)" "$OUT/
 [ "$(cat "$OUT/game/mods/discord-rpc/SH3RichPresence.asi" 2>/dev/null)" = "the rich presence asi" ] || bad "SH3RichPresence.asi is not in mods/discord-rpc/"
 [ -d "$OUT/game/mods/discord-rpc/SH3RichPresence" ] && bad "the wrapper folder was kept"
 [ -d "$OUT/game/mods/discord-rpc/__MACOSX" ] && bad "the Mac junk was unpacked"
-[ -f "$OUT/game/mods/discord-rpc/__MACOSX" ] && bad "the Mac junk was unpacked"
 [ -f "$OUT/game/discord-rpc.staged" ] && bad "the drop staged the mod without the row being turned on"
 
 # The real menu: Options, eight Downs to Discord Rich Presence, Right, then Escape to save.

@@ -1,4 +1,4 @@
-/* tests/pad_test.c: src/win32/pad_math.h, the gamepad stick shaping the DirectInput bridge applies to SDL's
+/* tests/pad_test.c: src/runtime/pad_math.h, the gamepad stick shaping the DirectInput bridge applies to SDL's
  * axes. No SDL and no pad: the checks call the pure helpers with values an SDL stick reports.
  *
  * What it has to get right: a stick that rests off-center (drift) reads as exactly 0; a small push does not jump
@@ -8,7 +8,7 @@
  */
 #include <stdio.h>
 #include <stdlib.h>
-#include "../src/win32/pad_math.h"
+#include "../src/runtime/pad_math.h"
 
 static int fails;
 #define CHECK(cond, msg) do { if (!(cond)) { printf("FAIL: %s\n", msg); fails++; } } while (0)
@@ -26,7 +26,10 @@ int main(void) {
     CHECK(pad_axis_apply(8001, DZ) > 0 && pad_axis_apply(8001, DZ) < 100, "just past the dead zone jumps instead of easing out");
     CHECK(pad_axis_apply(MAXV, DZ) == MAXV, "full deflection does not reach the top of the range");
     CHECK(pad_axis_apply(-MAXV, DZ) == -MAXV, "full deflection does not reach the bottom of the range");
-    CHECK(pad_axis_apply(32767, DZ) == -pad_axis_apply(-32767, DZ), "the shaped axis is not symmetric");
+    CHECK(pad_axis_apply(32767, DZ) == -pad_axis_apply(-32767, DZ), "the shaped axis is not symmetric at full deflection");
+    CHECK(pad_axis_apply(20000, DZ) > 0 && pad_axis_apply(20000, DZ) == -pad_axis_apply(-20000, DZ),
+          "the shaped axis is not symmetric past the dead zone");
+    CHECK(pad_axis_apply(-20000, DZ) < 0, "a negative push past the dead zone does not stay negative");
     CHECK(pad_axis_apply(30000, 0) == 30000, "dead zone 0 changes the value");
     CHECK(pad_axis_apply(-12345, 0) == -12345, "dead zone 0 does not leave negatives alone");
     int prev = 0, mono = 1;

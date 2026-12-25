@@ -14,8 +14,10 @@
     </p>
     <p>
       This is the launcher only. The game's code is recompiled from your own sh3.exe on your PC and is not
-      included, and neither is the game. Play starts the copy's own sh3.exe through Wine or Proton when the
-      host provides one.
+      included, and neither is the game. It keeps its settings in ~/.local/share/sh3-pc and reads your game folder
+      from your home folder or a mounted drive; pass it on the command line the first time (--game). Wine and
+      Proton from the host are not reachable inside the sandbox, so Play through Wine needs the AppImage or the
+      tarball.
     </p>
   </description>
   <launchable type="desktop-id">org.phoenixd123.sh3pc.desktop</launchable>

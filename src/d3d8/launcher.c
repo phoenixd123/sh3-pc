@@ -7,7 +7,7 @@
 #include "../mods/cam_mod.h" /* Options > Camera mod: the retail game's over the shoulder mod, staged beside sh3.exe */
 #include "../mods/gfx_mod.h" /* Options > Graphics mod: Steam006's PC Fix and a texture pack, staged into the game folder */
 #include "../mods/rpc_mod.h" /* Options > Discord Rich Presence: tenus69's SH3RichPresence, staged beside sh3.exe */
-#include "../win32/pad_math.h" /* the left stick's dead zone in the menus, the same shaping the game's pad gets */
+#include "../runtime/pad_math.h" /* the left stick's dead zone in the menus, the same shaping the game's pad gets */
 #include "../runtime/win_posix.h"  /* win_confirm: Check this copy asks before it switches folders */
 #include "nexus.h"  /* the Mods screen: the Nexus list and its downloads */
 #include "updater.h" /* Check for updates: the newest release, downloaded and put in place */

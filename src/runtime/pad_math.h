@@ -1,4 +1,4 @@
-/* Gamepad stick shaping for the DirectInput bridge (dinput.c) and the launcher's menus: a radial dead zone
+/* Gamepad stick shaping for the DirectInput bridge (src/win32/dinput.c) and the launcher's menus: a radial dead zone
  * with the rest of the travel stretched back out to full deflection. Header-only and free of SDL, so the host
  * test (tests/pad_test.c) can check it without a pad and every platform can include it.
  *

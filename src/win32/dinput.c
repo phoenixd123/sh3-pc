@@ -3,7 +3,7 @@
 #include "../d3d8/freecam.h"
 #include "../d3d8/camera.h"
 #include <SDL2/SDL.h>
-#include "pad_math.h"
+#include "../runtime/pad_math.h"
 
 enum { DEV_KEYBOARD = 1, DEV_MOUSE, DEV_PAD };
 /* Device object: vtable, kind, data size from SetDataFormat, axis range. */

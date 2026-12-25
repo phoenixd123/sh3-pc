@@ -161,13 +161,15 @@ fix instead.
 - **Widescreen**, with a switch: 16:9 at 1280x720 by default, 1920x1080 for docked play, or the original 4:3
   (`widescreen=0` in `sh3.ini`, or Options > Widescreen). ThirteenAG's WidescreenFix, ported. The camera widens in gameplay, cutscenes keep their framing without the
   letterbox, and menus and HUD stay in a centered 4:3 area.
-- **Controller**: SDL2 gamepad (Xbox, PlayStation, Nintendo and generic pads) in the game and in the launcher's
-  menus: left stick or D-pad moves, the right stick is the camera, X A B Y, LB/RB, analog LT/RT, Back/Start and
-  the stick clicks. The sticks get a radial dead zone (drift around the center reads as 0) and the rest of the
-  travel is stretched back to full scale, so the first movement is smooth and a diagonal push is no longer than a
-  straight one (in the launcher's menus too); LT and RT count as pressed past about a third of the pull; pads
-  hot-plug while playing and force feedback rumbles them. Nintendo's layout (A confirms, B cancels), remappable in
-  Options > Button Config.
+- **Controller**: SDL2 gamepad (Xbox, PlayStation, Nintendo and generic pads) in the launcher's menus and in the
+  port's own recompiled game (built from your copy): left stick or D-pad moves, the right stick is the camera,
+  X A B Y, LB/RB, analog LT/RT, Back/Start and the stick clicks. The sticks get a radial dead zone (drift around
+  the center reads as 0) and the rest of the travel is stretched back to full scale, so the first movement is
+  smooth and a diagonal push is no longer than a straight one (in the launcher's menus too); LT and RT count as
+  pressed past about a third of the pull; pads hot-plug while playing and force feedback rumbles them. The
+  Windows launcher-only release starts the copy's own 2003 `sh3.exe`, which reads the pad through Windows'
+  DirectInput itself, so the shaping applies to a build from your own copy. Nintendo's layout (A confirms, B
+  cancels), remappable in Options > Button Config.
 - **Shader cache**: shaders are compiled once and kept on the SD card, so areas only stutter the first time.
 - **Linux**: the port builds for x86-64 with `tools/build-linux.sh`, and `tools/make-appimage.sh` packs it into
   one file ([Linux and AppImage](#linux-and-appimage)); Windows x86-64 has its own page
@@ -692,22 +694,29 @@ tools/build-linux.sh --appimage           # or: bash tools/make-appimage.sh
 **A Flatpak bundle** carries the same launcher-only Linux build:
 
 ```sh
+flatpak install --user flathub org.freedesktop.Platform//23.08 org.freedesktop.Sdk//23.08
 bash tools/make-flatpak.sh                 # -> dist/sh3-pc-1.20.0-Linux-x64.flatpak
 ```
 
 The manifest is `flatpak/org.phoenixd123.sh3pc.yml` (runtime `org.freedesktop.Platform//23.08`, SDL2 2.30.9 built
 from its release tarball, the launcher from this tree), with `flatpak/org.phoenixd123.sh3pc.desktop`, the
-AppStream metainfo `flatpak/org.phoenixd123.sh3pc.metainfo.xml` and `assets/icon.png`. It needs `flatpak`,
-`flatpak-builder` and the runtime and SDK (`flatpak install flathub org.freedesktop.Platform//23.08
-org.freedesktop.Sdk//23.08`), so it is built on a Linux PC. `flatpak/flatpak.yml` is the GitHub Actions workflow
-that builds and uploads the bundle; it sits beside the manifest because the release token could not add files
-under `.github/workflows/` (no `workflow` scope): copy it to `.github/workflows/flatpak.yml` to turn it on.
-**The Flatpak bundle was not built here and no `.flatpak` is attached to the 1.20.0 release**: there is no Linux
-machine, flatpak or WSL in front of this project. Install one with `flatpak install --user
-sh3-pc-1.20.0-Linux-x64.flatpak` and start **Silent Hill 3** from the menu. The sandbox lets the launcher read
-your home folder and mounted drives and gives it the network, sound, Wayland or X11 and the gamepads, but Wine
-and Proton come from the host and are not part of the sandbox: **Play through Wine on Linux is expected to need
-the AppImage or the tarball**. Neither the build nor the Flatpak was run here.
+AppStream metainfo `flatpak/org.phoenixd123.sh3pc.metainfo.xml`, `assets/icon.png` and `recomplauncher.json`.
+Building it needs `flatpak`, `flatpak-builder` and that runtime and SDK. On CI's Ubuntu runner the AppImage job
+does this too: `tools/make-appimage.sh` installs them, runs `tools/make-flatpak.sh` after packing the AppImage
+and puts the bundle into the tarball, so the `sh3-pc-1.20.0-Linux-x64-flatpak.tar.gz` artifact carries it to the
+1.20.0 release (`sh3-pc-1.20.0-Linux-x64.flatpak`). `flatpak/flatpak.yml` is a separate GitHub Actions workflow
+for the same job; it sits beside the manifest because the release token could not add files under
+`.github/workflows/` (no `workflow` scope): copy it to `.github/workflows/flatpak.yml` if you want it on its own.
+
+Install the bundle with `flatpak install --user sh3-pc-1.20.0-Linux-x64.flatpak` and start **Silent Hill 3** from
+the menu, or pass the game folder the first time: `flatpak run org.phoenixd123.sh3pc --game "/path/to/Silent Hill
+3"`. Inside the sandbox the launcher keeps its files in `~/.local/share/sh3-pc` (`sh3-pc.ini`, `sh3.ini`,
+`sh3-pc.log`: `/app/bin` is read only), reads your home folder and mounted drives (`/media`, `/mnt`, `/run/media`)
+and has the network, sound, Wayland or X11 and the gamepads. The desktop's folder dialog (zenity, kdialog) is not
+in the sandbox, so give the folder as above (with none saved, the launcher still looks in `~/Downloads`,
+`~/Desktop`, `~/Documents` and `~/Games`). Wine and Proton are on the host and not in the sandbox: **Play inside
+the Flatpak says so and starts nothing; use the AppImage or the tarball for Play through Wine on Linux**, or
+build the port from your own copy. The bundle is built on CI's runner; it was not installed or run here.
 
 **The releases have a launcher AppImage**: `sh3-pc-1.20.0-Linux-x64.AppImage` (and the same folder as
 `sh3-pc-1.20.0-Linux-x64.tar.gz`) on the
@@ -836,9 +845,9 @@ show the port's settings on its game page. The port is listed in the RecompLaunc
 | Unlocked frame rate | `vsync=0` in `sh3.ini`, or **Off (unlocked frame rate)** in RecompLauncher |
 | Mod support | yes: `mods/` folder, the launcher's Mods screen and Nexus Mods downloads |
 | Texture packs | yes: HD packs in `mods/`, `texdump=1` and `tools/make_hd_pack.py`; Options > Graphics mod stages Steam006's PC Fix and a pack |
-| Controller support | yes: SDL2 gamepad (Xbox, PlayStation and generic pads) in game and in the launcher's menus; radial stick dead zone and rescale, analog LT/RT, A/B, D-pad, sticks, Start, rumble, hot-plug |
+| Controller support | yes: SDL2 gamepad (Xbox, PlayStation and generic pads) in the launcher's menus and in the port's own build; radial stick dead zone and rescale, analog LT/RT, A/B, D-pad, sticks, Start, rumble, hot-plug (the launch-ed retail `sh3.exe` reads the pad through Windows itself) |
 | Discord Rich Presence | yes, Windows: Options > Discord Rich Presence stages tenus69's SH3RichPresence ASI (your own download) beside the retail `sh3.exe`; not loaded by the port's own recompiled build |
-| Flatpak | manifest, desktop entry, metainfo and `tools/make-flatpak.sh` in the tree; not built here, and no `.flatpak` asset in the 1.20.0 release |
+| Flatpak | yes: `sh3-pc-1.20.0-Linux-x64.flatpak`, built on CI's Ubuntu runner with `tools/make-flatpak.sh` (launcher only; Wine/Proton from the host are not in the sandbox) |
 | Keyboard and mouse | yes: the game's own controls and the launcher's keys |
 | Recomp Achievements | events SDK linked and reporting; one event so far (`first_save`), list hosted by RecompLauncher |
 | HDR | **no**: the renderer is 8-bit OpenGL, and HDR output needs a 10-bit swapchain and tone mapping |
@@ -917,8 +926,8 @@ bash tests/run.sh    # builds the launcher with build/wcheck.sh, then: modes, in
   with its wrapper stripped), then the **Discord Rich Presence** row end to end through the real menu: eight
   Downs reach it, Right stages the mod, `discord_rpc=1` is saved, and a start with `discord_rpc=0` turns it back
   off and puts the game's own files back.
-- `flatpak_check.sh`: the Flatpak manifest, desktop entry, AppStream metainfo and the release scripts' version
-  agree, without flatpak-builder.
+- `flatpak_check.sh`: the Flatpak manifest, desktop entry, AppStream metainfo, the AppImage job's Flatpak hook
+  and the release scripts' version agree, without flatpak-builder.
 - `gfx_mod_test.c`: **Graphics mod** staging on a fake game folder - the fix beside `sh3.exe`, the pack's `.arc`
   over the game's own in `data/`, the backups, and Off restoring them byte for byte. It also checks what the row
   reports it found, that a staged pack does not count its own copied `.arc` as the game's, that a fix without its

@@ -842,7 +842,9 @@ static int port_dir(char *out, size_t n) {
 
 /* The folder the launcher keeps its own files in: beside its own executable as on Windows and Linux, except on
  * macOS, where sh3-pc.app is moved around as one file and is no place for settings: there it is
- * ~/Library/Application Support/sh3-pc, made when missing. SH3_HOME names the folder instead. */
+ * ~/Library/Application Support/sh3-pc, made when missing. On Linux a Flatpak's executable lives in /app/bin,
+ * which is read only inside the sandbox, so there the folder is $XDG_DATA_HOME/sh3-pc (usually
+ * ~/.local/share/sh3-pc). SH3_HOME names the folder instead. */
 int rt_config_dir(char *out, size_t n) {
 #if defined(__ANDROID__)
     /* Android has no writable folder beside the executable: the port's own files (sh3.ini, sh3-pc.ini,
@@ -873,6 +875,33 @@ int rt_config_dir(char *out, size_t n) {
     if (!is_folder(out)) mkdir(out, 0755);
     return 1;
 #else
+    const char *home = getenv("SH3_HOME");
+    if (home && *home) {
+        if (snprintf(out, n, "%s", home) >= (int)n) return 0;
+        if (!is_folder(out)) mkdir(out, 0755);
+        return 1;
+    }
+    const char *fp = getenv("FLATPAK_ID");
+    if (fp && *fp) {
+        /* Flatpak: the runtime's own folders are read only, and the AppImage's AppRun is not there to run a
+         * writable copy: the launcher's files go in the user's data folder, which the sandbox can write. */
+        const char *xdg = getenv("XDG_DATA_HOME"), *h = getenv("HOME");
+        char dir[1024], step[1024];
+        if (xdg && *xdg) {
+            if (snprintf(dir, sizeof dir, "%s/sh3-pc", xdg) >= (int)sizeof dir) return 0;
+        } else if (h && *h) {
+            snprintf(step, sizeof step, "%s/.local", h);
+            if (!is_folder(step)) mkdir(step, 0755);
+            snprintf(step, sizeof step, "%s/.local/share", h);
+            if (!is_folder(step)) mkdir(step, 0755);
+            if (snprintf(dir, sizeof dir, "%s/.local/share/sh3-pc", h) >= (int)sizeof dir) return 0;
+        } else {
+            return 0;
+        }
+        if (!is_folder(dir)) mkdir(dir, 0755);
+        if (snprintf(out, n, "%s", dir) >= (int)n) return 0;
+        return is_folder(out);
+    }
     return port_dir(out, n);
 #endif
 }
@@ -2792,7 +2821,19 @@ int rt_run_original(void) {
         rt_say(text);
         return 0;
     }
-    /* Options > Runner's runner=proton in sh3.ini, or SH3_RUNNER=proton in the environment, starts Proton even
+    /* Inside a Flatpak sandbox the host's Wine and Proton are out of reach: the runtime has neither, and the Steam
+     * folder in the mounted $HOME belongs to the host. Say so instead of failing inside a host program. */
+    {
+        const char *fp = getenv("FLATPAK_ID");
+        if (fp && *fp) {
+            rt_say("Play inside the Flatpak needs Wine or Proton, and the sandbox does not have the host's.\n\n"
+                   "Use the AppImage or the tarball for Play on Linux, or build the port from your own copy.");
+            rt_log("launcher: Play: this Flatpak sandbox cannot start the host's Wine or Proton; use the AppImage or "
+                   "the tarball for Play");
+            return 0;
+        }
+    }
+    /* Options > Runner's runner=proton in sh3.ini, or SH3_RUNNER=proton in the environment starts Proton even
      * when Wine is on PATH: the 2003 game under Wine is known to crash or hang at its intro movie, and another
      * runner is the first thing to try. Anything else keeps Wine first, with Proton as the fallback. */
     int proton_first = proton_first_wanted();
