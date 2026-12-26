@@ -80,7 +80,16 @@ jobs:
         run: |
           releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')
           if grep -Fxq "$TAG" <<< "$releases"; then
-            gh release upload "$TAG" dist/*.flatpak --clobber
+            # gh release upload can say "release not found" when a lookup fails; try again before giving up.
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" dist/*.flatpak --clobber; then
+                break
+              elif [ "$attempt" = 3 ]; then
+                exit 1
+              fi
+              echo "release upload attempt $attempt failed; trying again in 10 seconds"
+              sleep 10
+            done
           else
             echo "no release for $TAG yet: creating a draft with generated notes and the bundle"
             gh release create "$TAG" dist/*.flatpak --verify-tag --draft --generate-notes
