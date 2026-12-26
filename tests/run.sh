@@ -69,6 +69,9 @@ if bash tests/discord_rpc_e2e.sh; then :; else bad "discord_rpc_e2e"; fi
 say "flatpak: the manifest, desktop entry, metainfo and release scripts agree without flatpak-builder"
 if bash tests/flatpak_check.sh; then :; else bad "flatpak_check"; fi
 
+say "android: optimized release build, OpenGL ES 3.0 renderer path and game folder handling"
+if bash tests/android_check.sh; then :; else bad "android_check"; fi
+
 say "modernized: the Options row starts the build in mods/sh3-modernized/"
 if bash tests/modernized_e2e.sh; then :; else bad "modernized_e2e"; fi
 

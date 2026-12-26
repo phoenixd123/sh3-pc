@@ -1,7 +1,7 @@
 #ifdef __ANDROID__
 #include "gl.h"
-/* The Android launcher draws through SDL's renderer and calls no GL: no context is made and nothing is loaded
- * (the __ANDROID__ branch of gl.h has the ES entry points and the stand-ins). */
+/* On Android the ES 3.0 entry points come straight from libGLESv3 (the __ANDROID__ branch of gl.h), so
+ * there is nothing to load at run time. */
 void gl_load(void) {}
 #else
 #define GL_LOADER_IMPL

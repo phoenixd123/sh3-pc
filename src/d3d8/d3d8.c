@@ -138,12 +138,47 @@ METHOD(d3d_GetAdapterMonitor, 2) { return 1; }
 static uint32_t device_vtable(void);
 static void device_reset(uint32_t pp);
 
+#ifdef __ANDROID__
+int es_bgra, es_s3tc, es_border_clamp, es_mirror_clamp, es_aniso;
+static int es_has_ext(const char *exts, const char *name) {
+    size_t n = strlen(name);
+    for (const char *p = exts; (p = strstr(p, name)); p += n)
+        if ((p == exts || p[-1] == ' ') && (!p[n] || p[n] == ' ')) return 1;
+    return 0;
+}
+/* What the GLES 3.0 context offers beyond core: the renderer adapts in d3d8_res.c and d3d8_shader.c. */
+void es_detect_caps(void) {
+    const char *e = (const char *)glGetString(GL_EXTENSIONS);
+    GLint maj = 3, min = 0;
+    if (!e) e = "";
+    glGetIntegerv(GL_MAJOR_VERSION, &maj);
+    glGetIntegerv(GL_MINOR_VERSION, &min);
+    int es32 = maj > 3 || (maj == 3 && min >= 2);
+    es_bgra = es_has_ext(e, "GL_EXT_texture_format_BGRA8888");
+    es_s3tc = es_has_ext(e, "GL_EXT_texture_compression_s3tc");
+    es_border_clamp = es32 || es_has_ext(e, "GL_EXT_texture_border_clamp");
+    es_mirror_clamp = es_has_ext(e, "GL_EXT_texture_mirror_clamp_to_edge");
+    es_aniso = es_has_ext(e, "GL_EXT_texture_filter_anisotropic");
+    rt_log("GLES: ES %d.%d, BGRA=%d S3TC=%d border=%d mirror=%d aniso=%d", maj, min, es_bgra, es_s3tc,
+           es_border_clamp, es_mirror_clamp, es_aniso);
+}
+#endif
+
 /* The GL context, made by the launcher or the first CreateDevice. */
 void gl_context_open(void) {
 #ifdef __ANDROID__
-    /* The launcher draws through SDL's renderer and opens no GL context. The game's renderer needs OpenGL 4.3
-     * core (GLSL 4.30, glClipControl), which Android does not have. */
-    rt_fatal("this Android build has no game renderer (OpenGL 4.3 core); only the launcher runs");
+    static SDL_GLContext ctx;
+    if (ctx) return;
+    /* OpenGL ES 3.0: the renderer's shaders are GLSL ES 3.00 (d3d8_shader.c). SDL makes the EGL context on the
+     * window rt_window_open created with SDL_WINDOW_OPENGL; the launcher and the game share it. */
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+    ctx = SDL_GL_CreateContext(rt_window);
+    if (!ctx) rt_fatal("no OpenGL ES 3.0 context: %s", SDL_GetError());
+    SDL_GL_MakeCurrent(rt_window, ctx);
+    SDL_GL_SetSwapInterval(rt_vsync ? 1 : 0);
+    gl_load();
 #else
     static SDL_GLContext ctx;
     if (ctx) return;
@@ -186,6 +221,9 @@ METHOD(d3d_CreateDevice, 7) {
     if (!dev) {
         gl_context_open();
         rt_log("GL: %s / %s", glGetString(GL_RENDERER), glGetString(GL_VERSION));
+#ifdef __ANDROID__
+        es_detect_caps();  /* the ES 3.0 renderer adapts to what the driver has beyond core */
+#else
         GLint n_ext = 0, clip_control = 0;
         glGetIntegerv(GL_NUM_EXTENSIONS, &n_ext);
         for (GLint i = 0; i < n_ext; i++)
@@ -195,6 +233,7 @@ METHOD(d3d_CreateDevice, 7) {
             glClipControl(GL_UPPER_LEFT, GL_ZERO_TO_ONE);  /* D3D's y-down rows and [0,1] depth */
         else
             rt_log("GL: no glClipControl (OpenGL 4.5): the game's renderer cannot run in this context");
+#endif
         dev = calloc(1, sizeof *dev);
         dev->obj = com_new(device_vtable(), 16);
         res_init_vtables();
@@ -338,6 +377,23 @@ METHOD(dev_SetCursorPosition, 4) { return 0; }
 METHOD(dev_ShowCursor, 2) { return 0; }
 METHOD(dev_Reset, 2) { device_reset(ARG(1)); return 0; }
 
+/* The presented frame as RGB rows. ES 3.0 only guarantees an RGBA readback, so there the alpha byte is dropped. */
+static void read_rgb(int w, int h, uint8_t *rgb) {
+#ifdef __ANDROID__
+    uint8_t *rgba = malloc((size_t)w * h * 4);
+    if (!rgba) rt_fatal("out of memory reading the frame");
+    glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    for (size_t i = 0, n = (size_t)w * h; i < n; i++) {
+        rgb[3 * i] = rgba[4 * i];
+        rgb[3 * i + 1] = rgba[4 * i + 1];
+        rgb[3 * i + 2] = rgba[4 * i + 2];
+    }
+    free(rgba);
+#else
+    glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, rgb);
+#endif
+}
+
 /* F12: the frame the game presented (not the letterboxed window) as a PNG in screenshots/, which is what the
  * README's gameplay shots are and what a bug report needs. GL's row 0 is the bottom, so the rows are flipped. */
 static void screenshot(Res *bb) {
@@ -351,7 +407,7 @@ static void screenshot(Res *bb) {
     uint8_t *px = malloc((size_t)bb->w * bb->h * 3);
     if (!px) return;
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, bb->w, bb->h, GL_RGB, GL_UNSIGNED_BYTE, px);
+    read_rgb(bb->w, bb->h, px);
     for (int y = 0; y < (int)bb->h / 2; y++) {
         uint8_t *a = px + (size_t)y * bb->w * 3, *b = px + (size_t)(bb->h - 1 - y) * bb->w * 3;
         for (uint32_t i = 0; i < bb->w * 3; i++) {
@@ -381,8 +437,13 @@ METHOD(dev_Present, 5) {
     int dw = bb->w * s, dh = bb->h * s, dx = (ww - dw) / 2, dy = (wh - dh) / 2;
     if (rt_filter)
         filter_draw(bb->tex, dx, dy, dw, dh, rt_filter, (float)SDL_GetTicks64() / 1000.0f);
+#ifdef __ANDROID__
+    else
+        present_draw(bb->tex, dx, dy, dw, dh);  /* ES 3.0 cannot blit a texture into the window surface */
+#else
     else
         glBlitFramebuffer(0, 0, bb->w, bb->h, dx, dy + dh, dx + dw, dy, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+#endif
     res_snapshot_front();
     if (rt_shot_request) { rt_shot_request = 0; screenshot(bb); }
     static int frame;
@@ -395,7 +456,7 @@ METHOD(dev_Present, 5) {
         snprintf(path, sizeof path, "%s/frame%05d.ppm", shot, frame - 1);
         uint8_t *px = malloc(bb->w * bb->h * 3);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, bb->w, bb->h, GL_RGB, GL_UNSIGNED_BYTE, px);
+        read_rgb(bb->w, bb->h, px);
         FILE *f = fopen(path, "wb");
         if (f) { fprintf(f, "P6 %u %u 255\n", bb->w, bb->h); fwrite(px, 3, bb->w * bb->h, f); fclose(f); }
         free(px);
@@ -767,7 +828,15 @@ static void attrib(int loc, int type, GLsizei stride, uintptr_t off) {
     glEnableVertexAttribArray(loc);
     switch (type) {
     case 0: case 1: case 2: case 3: glVertexAttribPointer(loc, type + 1, GL_FLOAT, 0, stride, (void *)off); break;
-    case 4: glVertexAttribPointer(loc, GL_BGRA, GL_UNSIGNED_BYTE, 1, stride, (void *)off); break;  /* D3DCOLOR */
+    case 4:  /* D3DCOLOR */
+#ifdef __ANDROID__
+        /* ES 3.0 has no GL_BGRA attribute size: the bytes go up as RGBA and the vertex shaders swap .bgra
+         * (d3d8_shader.c). */
+        glVertexAttribPointer(loc, 4, GL_UNSIGNED_BYTE, 1, stride, (void *)off);
+#else
+        glVertexAttribPointer(loc, GL_BGRA, GL_UNSIGNED_BYTE, 1, stride, (void *)off);
+#endif
+        break;
     case 5: glVertexAttribPointer(loc, 4, GL_UNSIGNED_BYTE, 0, stride, (void *)off); break;        /* UBYTE4 */
     case 6: glVertexAttribPointer(loc, 2, GL_SHORT, 0, stride, (void *)off); break;
     case 7: glVertexAttribPointer(loc, 4, GL_SHORT, 0, stride, (void *)off); break;
@@ -833,8 +902,13 @@ static void draw_setup(const uintptr_t *base, const GLuint *bufs, uint32_t up_st
     bind_textures();
     int rhw = setup_attribs(base, bufs, up_stride, present);
     /* Screen-space vertices are never clipped by depth in D3D; UI quads sit at z = 0 or 1 exactly,
-     * which nouveau's rounding pushes just outside the clip volume. */
+     * which nouveau's rounding pushes just outside the clip volume. On ES the vertex shader clamps their z
+     * instead (d3d8_shader.c): ES 3.0 has no GL_DEPTH_CLAMP. */
+#ifndef __ANDROID__
     if (rhw) glEnable(GL_DEPTH_CLAMP); else glDisable(GL_DEPTH_CLAMP);
+#else
+    (void)rhw;
+#endif
     shader_bind_for_draw(rhw, dev->vs, present);
 }
 
@@ -873,11 +947,22 @@ METHOD(dev_DrawIndexedPrimitive, 6) {
     uintptr_t base[16];
     GLuint bufs[16];
     stream_bases(base, bufs);
+#ifdef __ANDROID__
+    /* ES 3.0 has no glDrawElementsBaseVertex: D3D's base vertex moves the attribute offsets instead. */
+    if (dev->base_vertex)
+        for (int s = 0; s < 16; s++)
+            if (bufs[s]) base[s] += (uintptr_t)dev->base_vertex * dev->stride[s];
+#endif
     draw_setup(base, bufs, 0);
     gl_buffer(ib, GL_ELEMENT_ARRAY_BUFFER);
     int is32 = ib->fmt == FMT_INDEX32;
+#ifdef __ANDROID__
+    glDrawElements(prim_mode(ARG(1)), prim_verts(ARG(1), ARG(5)), is32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT,
+                   (void *)(uintptr_t)(ARG(4) * (is32 ? 4 : 2)));
+#else
     glDrawElementsBaseVertex(prim_mode(ARG(1)), prim_verts(ARG(1), ARG(5)), is32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT,
                              (void *)(uintptr_t)(ARG(4) * (is32 ? 4 : 2)), dev->base_vertex);
+#endif
     return 0;
 }
 

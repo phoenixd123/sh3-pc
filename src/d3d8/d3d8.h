@@ -104,6 +104,18 @@ void res_snapshot_front(void);  /* keeps the presented frame for GetFrontBuffer 
 uint32_t res_read_front(uint32_t dst);
 void res_init_vtables(void);
 
+#ifdef __ANDROID__
+/* OpenGL ES 3.0 renderer: the capabilities it adapts to (d3d8.c es_detect_caps), and the screen blit the ES
+ * path uses instead of blitting into the window surface (present.c). */
+extern int es_bgra;          /* GL_EXT_texture_format_BGRA8888: GL_BGRA uploads work as they do on desktop */
+extern int es_s3tc;          /* GL_EXT_texture_compression_s3tc: DXT levels stay compressed */
+extern int es_border_clamp;  /* GL_EXT_texture_border_clamp (or ES 3.2): CLAMP_TO_BORDER and border colour */
+extern int es_mirror_clamp;  /* GL_EXT_texture_mirror_clamp_to_edge */
+extern int es_aniso;         /* GL_EXT_texture_filter_anisotropic */
+void es_detect_caps(void);
+void present_draw(GLuint tex, int x, int y, int w, int h);
+#endif
+
 /* d3d8_shader.c */
 void shader_bind_for_draw(int pretransformed, uint32_t fvf, const int *attr_present);
 uint32_t shader_create_vs(uint32_t decl, uint32_t func);

@@ -6,14 +6,26 @@
 #include <string.h>
 
 void rt_log(const char *fmt, ...); /* rt_core.c */
+int rt_config_dir(char *out, size_t n); /* rt_core.c */
 
 /* Where sh3.ini is: "sh3.ini" in the game folder, or RecompLauncher's data folder ({data}/sh3.ini, given as
  * RECOMPLAUNCHER_DATA) when the launcher runs us. RecompLauncher keeps a game's settings in {data} and never
- * writes into the player's own copy. */
+ * writes into the player's own copy. On Android the port's own folder (.../files/recompdata, rt_config_dir) holds
+ * it: the launcher saves options before a game folder is chosen and the process then moves into the game folder,
+ * so a relative sh3.ini would lose those options and put the settings in the game copy. */
 const char *rt_ini_path(void) {
     static char path[1024];
     const char *data = getenv("RECOMPLAUNCHER_DATA");
-    if (!data || !*data) return "sh3.ini";
+    if (!data || !*data) {
+#ifdef __ANDROID__
+        char dir[900];
+        if (rt_config_dir(dir, sizeof dir)) {
+            snprintf(path, sizeof path, "%s/sh3.ini", dir);
+            return path;
+        }
+#endif
+        return "sh3.ini";
+    }
     snprintf(path, sizeof path, "%s/sh3.ini", data);
     return path;
 }

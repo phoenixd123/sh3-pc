@@ -1,15 +1,22 @@
 /* The two filters, drawn over the frame the game presented. One fullscreen triangle, no vertex buffer: the
- * vertex shader makes its three corners from gl_VertexID. The source's row 0 is the frame's top (the device
- * renders with clip control UPPER_LEFT), so v is flipped once here. */
+ * vertex shader makes its three corners from gl_VertexID. The source's row 0 is the frame's top (on desktop the
+ * device renders with clip control UPPER_LEFT, on Android the ES vertex shaders flip y themselves), so v is
+ * flipped once here. */
 #include "filter.h"
 #include "../runtime/rt.h"
+
+#ifdef __ANDROID__
+#define FILTER_GLSL "#version 300 es\nprecision highp float;\nprecision highp int;\n"
+#else
+#define FILTER_GLSL "#version 330 core\n"
+#endif
 
 static GLuint prog, vao;
 static GLint u_src = -1, u_mode = -1, u_time = -1, u_size = -1;
 static int state;  /* 0 = not tried, 1 = ready, -1 = failed */
 
 static const char *vs_src =
-    "#version 330 core\n"
+    FILTER_GLSL
     "out vec2 uv;\n"
     "void main() {\n"
     "    int id = gl_VertexID;\n"
@@ -19,7 +26,7 @@ static const char *vs_src =
     "}\n";
 
 static const char *fs_src =
-    "#version 330 core\n"
+    FILTER_GLSL
     "in vec2 uv;\n"
     "out vec4 col;\n"
     "uniform sampler2D src;\n"

@@ -2,9 +2,29 @@
 
 ## 1.20.0 - Better controller sticks, Discord Rich Presence, and Flatpak packaging
 
-Better controller sticks, a Discord Rich Presence setting that stages tenus69's mod, and a Flatpak build of the
-Linux launcher.
+Better controller sticks, a Discord Rich Presence setting that stages tenus69's mod, a Flatpak build of the
+Linux launcher, and an optimized Android APK whose renderer runs on OpenGL ES 3.0.
 
+- **Android: OpenGL ES 3.0 renderer and optimized release APK.** The D3D8 renderer is ported from desktop OpenGL
+  4.3 core to OpenGL ES 3.0 (`src/d3d8`): the D3D8 shader cache, the CRT/VHS filters and a new ES screen blit
+  (`src/d3d8/present.c`) are generated as GLSL ES 3.00; the ES vertex shaders flip y and map D3D's `[0,w]` depth
+  into ES's clip space, clamp RHW depth where desktop GL used `GL_DEPTH_CLAMP`, and FFP lighting declares and
+  uploads only the enabled lights in slot order (the ES uniform-vector minimum is 256); base vertex moves
+  attribute offsets; and what ES 3.0
+  does not guarantee has CPU fallbacks or extension checks (`glGetString(GL_EXTENSIONS)` at device creation): the
+  four 16-bit packed texture formats, S3TC/DXT (decoder in `d3d8_res.c`), BGRA uploads, border and mirror clamp,
+  anisotropy, and RGBA readback converted back to the guest formats. The launcher now opens the same GLES 3.0
+  context as the game (`gl_context_open`) and shows its canvas through the ES blit instead of SDL's renderer.
+  `LAUNCHER_ONLY` is no longer forced on for Android: with `src/recomp/gen` filled the APK carries the full game
+  and looks for it in `Android/data/org.phoenixd123.sh3pc/files/game` (Options > Game folder shows the folder and
+  rescans it; without a folder the launcher opens and the menu says where the game goes); on Android `sh3.ini`
+  stays in `.../files/recompdata` (its full path in `rt_ini_path`), so options picked before the game folder are
+  kept; an empty gen still makes the launcher-only APK. Release builds are optimized: `-O3`, ThinLTO and `--gc-sections` (CMake), R8 with
+  `android/app/proguard-rules.pro` (Gradle release), and `tools/build-android.sh --release` runs `zipalign -p 4`
+  and `apksigner sign` with the Android debug keystore. The manifest now requires OpenGL ES 3.0. `tests/android_check.sh`
+  checks the build knobs and the ES renderer path statically. **Not verified on a device**: the APK, the ES
+  renderer and the game folder were not run on a phone or emulator, and the release APK is still the launcher only
+  because this repository has no recompiled game code (the full-build library was link-checked with a stub gen).
 - **Controller: radial stick dead zone and rescale (in the port's own game and in the launcher's menus).** SDL
   reports a stick axis as -32768..32767, and a real pad's stick neither rests at exactly 0 (drift of a few
   hundred counts walks Heather on her own) nor reaches the edge of the range on most pads. The DirectInput bridge

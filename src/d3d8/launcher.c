@@ -1,7 +1,7 @@
 /* Before the game: the warning screen (assets/splash.bmp), then a launcher with Play and Options, where Options
  * edits sh3.ini. The images are built into the binary as BMPs (tools/launcher_assets.py), which SDL loads itself.
- * Drawn on the CPU into a 1280x720 canvas that is blitted to the window, so it needs no shaders and leaves the game
- * a fresh GL state. */
+ * Drawn on the CPU into a 1280x720 canvas that is uploaded as a texture and shown in the window (a blit on desktop
+ * GL, present_draw on OpenGL ES 3.0), so the launcher and the game share one GL context. */
 #include "d3d8.h"
 #include "../mods/mods.h"  /* mods_init: Options > Game folder re-reads mods/ */
 #include "../mods/cam_mod.h" /* Options > Camera mod: the retail game's over the shoulder mod, staged beside sh3.exe */
@@ -143,54 +143,30 @@ static void shot_if_asked(const uint32_t *px, int w, int h) {
     if (!said) rt_log("launcher: writing the screen to %s", path), said = 1;
 }
 
-#ifdef __ANDROID__
-/* Android presents the canvas through SDL's renderer as a streaming texture: the SDL video driver there has no
- * window surface, and the launcher has no GL context of its own (gl_context_open is not called). */
-static SDL_Renderer *android_renderer;
-static SDL_Texture *android_tex;
-static int android_tex_w, android_tex_h;
-#endif
-
 /* Uploads w x h RGBA rows (row 0 at the top) and shows them letterboxed. */
 static void present(const uint32_t *px, int w, int h) {
     shot_if_asked(px, w, h);
-#ifdef __ANDROID__
-    if (!android_renderer)
-        android_renderer = SDL_CreateRenderer(rt_window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
-    if (!android_renderer) android_renderer = SDL_CreateRenderer(rt_window, -1, 0);
-    if (!android_renderer) return;
-    if (!android_tex || android_tex_w != w || android_tex_h != h) {
-        if (android_tex) SDL_DestroyTexture(android_tex);
-        android_tex = SDL_CreateTexture(android_renderer, SDL_PIXELFORMAT_ABGR8888, SDL_TEXTUREACCESS_STREAMING, w, h);
-        android_tex_w = w;
-        android_tex_h = h;
-    }
-    if (!android_tex) return;
-    int ww, wh;
-    SDL_GetRendererOutputSize(android_renderer, &ww, &wh);
-    float s = fminf((float)ww / w, (float)wh / h);
-    SDL_Rect dst = {(ww - (int)(w * s)) / 2, (wh - (int)(h * s)) / 2, (int)(w * s), (int)(h * s)};
-    SDL_UpdateTexture(android_tex, NULL, px, w * 4);
-    SDL_SetRenderDrawColor(android_renderer, 0, 0, 0, 255);
-    SDL_RenderClear(android_renderer);
-    SDL_RenderCopy(android_renderer, android_tex, NULL, &dst);
-    SDL_RenderPresent(android_renderer);
-#else
     if (w != tex_w || h != tex_h) {
+        glBindTexture(GL_TEXTURE_2D, tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
         tex_w = w;
         tex_h = h;
-    } else
+    } else {
+        glBindTexture(GL_TEXTURE_2D, tex);
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    }
     int ww, wh;
     SDL_GL_GetDrawableSize(rt_window, &ww, &wh);
     glClear(GL_COLOR_BUFFER_BIT);
     /* the texture's row 0 is the image's top, the window's row 0 its bottom */
     float s = fminf((float)ww / w, (float)wh / h);
     int dw = w * s, dh = h * s, dx = (ww - dw) / 2, dy = (wh - dh) / 2;
+#ifdef __ANDROID__
+    present_draw(tex, dx, dy, dw, dh);  /* ES 3.0 cannot blit a texture into the window surface */
+#else
     glBlitFramebuffer(0, 0, w, h, dx, dy + dh, dx + dw, dy, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-    SDL_GL_SwapWindow(rt_window);
 #endif
+    SDL_GL_SwapWindow(rt_window);
 }
 
 /* ---- the canvas ---- */
@@ -890,8 +866,10 @@ static FILE *credits_file(const char *mode) {
         FILE *f = fopen(where[i], mode);
         if (f) return f;
     }
-#ifdef __APPLE__
-    /* A .app started from Finder has no writable working folder: the marker goes in the port's own folder. */
+#if defined(__APPLE__) || defined(__ANDROID__)
+    /* macOS: a .app started from Finder has no writable working folder. Android: the working folder becomes the
+     * game folder once one is chosen, while the marker stays where the first launch wrote it (recompdata): on
+     * both, the marker also goes in the port's own folder (rt_config_dir). */
     char own[900];
     if (rt_config_dir(own, sizeof own)) {
         snprintf(data_marker, sizeof data_marker, "%s/port-credits", own);
@@ -963,11 +941,7 @@ static void draw_options(int sel) {
 #ifndef __SWITCH__
         if (i == ROW_FOLDER) {
             text(140, y, 30, c, "Game folder");
-#ifdef __ANDROID__
-            path_text(y, CW - 140, 36, c, "Not available in this build");
-#else
             path_text(y, CW - 140, 36, c, rt_game_dir[0] ? rt_game_dir : "Not set");
-#endif
             continue;
         }
 #endif
@@ -1199,9 +1173,15 @@ static void options(void) {
             else if (got) use_game_dir(dir);
         }
 #elif defined(__ANDROID__)
-        /* Android has no desktop folder dialog, and this build has no game code to play: the row says so. */
+        /* Android has no desktop folder dialog: the folder is Android/data/org.phoenixd123.sh3pc/files/game (or a
+         * copy up to four folders below it), and the row rescans it. */
         if (sel == ROW_FOLDER && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
-            row_note = "Android: the launcher-only build cannot start the game";
+            char found[700];
+            if (rt_android_scan(found, sizeof found)) {
+                use_game_dir(found);
+                row_note = "Game folder found";
+            } else
+                row_note = "Put the game in Android/data/org.phoenixd123.sh3pc/files/game";
             rt_log("launcher: %s", row_note);
         }
 #elif !defined(__SWITCH__)
@@ -1793,12 +1773,14 @@ void launcher_run(void) {
     xmas = xmas_day();
     if (xmas) rt_log("launcher: Christmas mode: snow over the warning screen, the menu and the credits, and a MERRY CHRISTMAS greeting (SH3_XMAS=0 turns it off)");
     ini_load();  /* before the window: fullscreen= has to be known when it is created */
+#ifdef __ANDROID__
+    if (!rt_game_dir[0]) menu_note = "Put the game in Android/data/org.phoenixd123.sh3pc/files/game";
+#endif
     rt_window_open();
     int fh;
     font_px = decode(font_bmp, font_bmp_end, &font_w, &fh);
     for (int i = 0; font_px && i < font_w * fh; i++) font_px[i] = font_px[i] << 24 | 0xFFFFFFu;  /* gray = coverage */
-#ifndef __ANDROID__
-    /* Android presents through SDL's renderer (present above): no GL context and no texture of our own. */
+    /* One context for the launcher and the game: on Android it is OpenGL ES 3.0 (gl_context_open). */
     gl_context_open();
     glGenTextures(1, &tex);
     glBindTexture(GL_TEXTURE_2D, tex);
@@ -1806,7 +1788,6 @@ void launcher_run(void) {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
     glClearColor(0, 0, 0, 1);
-#endif
     logo_px = decode(logo_bmp, logo_bmp_end, &logo_w, &logo_h);
     sound_init();
     splash(splash_bmp, splash_bmp_end, 4000, SPLASH_SHA1);
@@ -1871,6 +1852,16 @@ void launcher_run(void) {
             dirty = 1;
             continue;
 #else
+#ifdef __ANDROID__
+            /* A full Android build needs the game folder in Android/data/.../files/game first (Options > Game
+             * folder finds it); without it the menu says where the game goes. */
+            if (!rt_game_dir[0]) {
+                menu_note = "Put the game in Android/data/org.phoenixd123.sh3pc/files/game";
+                rt_log("launcher: %s", menu_note);
+                dirty = 1;
+                continue;
+            }
+#endif
             fade(0);
             break;
 #endif
@@ -1905,16 +1896,14 @@ void launcher_run(void) {
         }
         if (xmas && in == IN_NONE) SDL_Delay(16);  /* about 60 frames a second, for smooth snow */
     }
-#ifndef __ANDROID__
-    /* leave GL as the game expects a new context: framebuffer 0, nothing bound */
+    /* leave GL as the game expects a fresh state: framebuffer 0, nothing bound */
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glDeleteFramebuffers(1, &fbo);
     glDeleteTextures(1, &tex);
-#else
-    if (android_tex) SDL_DestroyTexture(android_tex);
-    if (android_renderer) SDL_DestroyRenderer(android_renderer);
-#endif
+    tex = 0;
+    tex_w = tex_h = 0;
     free(font_px);
     free(logo_px);
     sound_close();

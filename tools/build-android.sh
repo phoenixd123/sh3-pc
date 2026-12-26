@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Android build: SDL2's android-project template, the port's Android scaffold (android/) and the port itself as
-# libmain.so. Builds a signed debug APK by default; --release builds an unsigned release APK.
+# libmain.so. Builds a signed debug APK by default; --release builds the optimized release APK (R8, -O3,
+# ThinLTO, --gc-sections), zipaligned and signed with the Android debug keystore when it exists.
 #
 #   bash tools/build-android.sh              # -> dist/sh3-pc-<version>-Android-<abi>.apk
 #   bash tools/build-android.sh --release
@@ -73,5 +74,32 @@ fi
 [ -f "$APK" ] || { echo "the APK was not found at $APK" >&2; exit 1; }
 mkdir -p "$ROOT/dist"
 OUT="$ROOT/dist/sh3-pc-$VER-Android-$(echo "$ABI" | tr ',' '-').apk"
+if [ "$MODE" = "release" ]; then
+    # zipalign must run before apksigner (signing rewrites the archive). Both come from the SDK's build-tools.
+    SDK=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
+    BT=$(ls -d "$SDK"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+    KEYSTORE=${SH3_KEYSTORE:-$HOME/.android/debug.keystore}
+    ALIGNED="$PROJ/app/build/outputs/apk/release/app-release-aligned.apk"
+    if [ -n "$BT" ] && [ -x "$BT/zipalign" -o -f "$BT/zipalign.exe" ]; then
+        "$BT/zipalign" -f -p 4 "$APK" "$ALIGNED"
+        APK=$ALIGNED
+    else
+        echo "zipalign was not found in the SDK build-tools: the APK is not aligned" >&2
+    fi
+    if [ -n "$BT" ] && [ -f "$KEYSTORE" ] && [ -f "$BT/apksigner" -o -f "$BT/apksigner.bat" ]; then
+        if [ -f "$BT/apksigner.bat" ] && command -v cmd.exe >/dev/null 2>&1; then
+            SIGNER="$BT/apksigner.bat"
+        else
+            SIGNER="$BT/apksigner"
+        fi
+        # The Android debug keystore's passwords are both "android"; SH3_KEYSTORE_PASS / SH3_KEY_PASS set others.
+        KS_PASS=${SH3_KEYSTORE_PASS:-android}
+        KEY_PASS=${SH3_KEY_PASS:-$KS_PASS}
+        "$SIGNER" sign --ks "$KEYSTORE" --ks-key-alias "${SH3_KEY_ALIAS:-androiddebugkey}" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KEY_PASS" "$APK"
+        echo "signed with $KEYSTORE"
+    else
+        echo "no signing key ($KEYSTORE) or apksigner: the release APK is unsigned" >&2
+    fi
+fi
 cp "$APK" "$OUT"
 echo "packed $OUT"

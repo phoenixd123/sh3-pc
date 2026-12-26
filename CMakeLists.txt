@@ -15,11 +15,7 @@ set(PORT_VERSION "1.20.0" CACHE STRING "Version the launcher reports and updates
 # macOS can run (the game's renderer would need OpenGL 4.3; macOS offers 4.1). tools/regen.sh fills
 # src/recomp/gen; this option ignores it.
 option(LAUNCHER_ONLY "Build the launcher only, without the recompiled game code" OFF)
-if(ANDROID)
-  # The Android build is always the launcher only: the game's renderer (OpenGL 4.3 core) is not available on
-  # Android, and src/recomp/gen/stub.c is a placeholder, not the game.
-  set(LAUNCHER_ONLY ON)
-endif()
+
 # Built and run on the same PC (tools/build-linux.sh --native, the default on CachyOS): the lifted game code runs
 # on the CPU, so it is compiled for this machine (-O3 and the CPU's own instruction set). A build moved to
 # another PC can stop with an illegal instruction: NATIVE=0 makes a portable build.
@@ -74,6 +70,12 @@ if(SH3_NATIVE AND NOT WIN32 AND NOT APPLE AND NOT NINTENDO_SWITCH AND NOT ANDROI
   # the PLT. The generated code is compiled with these too: it is where the game's time goes.
   target_compile_options(${SH3_TARGET} PRIVATE -O3 -march=native -mtune=native -fno-plt)
 endif()
+if(ANDROID AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+  # Android release: -O3 and ThinLTO over the port and the recompiled game, and --gc-sections drops what the
+  # linker finds unused. AGP's CMake toolchain passes -O2 for release, and the last -O on the command line wins.
+  target_compile_options(${SH3_TARGET} PRIVATE -O3 -flto=thin -ffunction-sections -fdata-sections)
+  target_link_options(${SH3_TARGET} PRIVATE -flto=thin -Wl,--gc-sections -Wl,--exclude-libs,ALL)
+endif()
 set_source_files_properties(${GEN} PROPERTIES COMPILE_OPTIONS "-w")
 # The launcher's images are built into the binary (src/d3d8/launcher.c).
 file(SHA1 ${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.bmp SPLASH_SHA1)
@@ -83,9 +85,8 @@ set_source_files_properties(src/d3d8/launcher.c PROPERTIES COMPILE_DEFINITIONS
                             OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/splash.bmp;${CMAKE_CURRENT_SOURCE_DIR}/assets/logo.bmp;${CMAKE_CURRENT_SOURCE_DIR}/assets/font.bmp")
 
 if(ANDROID)
-  # Android: SDL2 is a target of the same CMake build and GL is OpenGL ES 3.0. The launcher draws through
-  # SDL's renderer (src/d3d8/launcher.c); no GL context is made by the launcher, and the game's renderer
-  # (OpenGL 4.3 core) is not available on Android.
+  # Android: SDL2 is a target of the same CMake build and GL is OpenGL ES 3.0. The renderer's GLSL is built as
+  # GLSL ES 3.00 (d3d8_shader.c, filter.c, present.c); the launcher and the game share the ES context.
   target_link_libraries(${SH3_TARGET} PRIVATE SDL2 GLESv3 m)
 elseif(NINTENDO_SWITCH)
   # Built with the devkitPro toolchain (tools/build-switch.sh); OpenGL comes through EGL and mesa.

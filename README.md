@@ -177,10 +177,12 @@ fix instead.
 - **macOS**: the launcher builds for Apple Silicon with `tools/build-macos.sh`, and `tools/make-macos-app.sh` packs
   it into `sh3-pc.app` ([macOS](#macos)); **Play** starts the copy's own `sh3.exe` through Wine. The recompiled game
   itself does not build for macOS: its renderer needs OpenGL 4.3, and macOS offers 4.1.
-- **Android**: `tools/build-android.sh` builds the launcher as an arm64-v8a APK on SDL2's `android-project` with
-  the scaffold in `android/` ([Android](#android), [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). On Android the
-  launcher draws through SDL's renderer and takes touch (swipes and taps) and the back button; it is the launcher
-  only, so **Play cannot start the game** on Android (the renderer needs OpenGL 4.3, where Android has OpenGL ES).
+- **Android**: `tools/build-android.sh` builds an arm64-v8a APK on SDL2's `android-project` with the scaffold in
+  `android/` ([Android](#android), [docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). The launcher and the game's
+  renderer run on OpenGL ES 3.0 (GLSL ES 3.00, one shared context); the launcher takes touch (swipes and taps)
+  and the back button. With `src/recomp/gen` filled the APK carries the full game and looks for it in
+  `Android/data/org.phoenixd123.sh3pc/files/game`; without it the APK is the launcher only and **Play cannot start
+  the game** (as on the PC without the game code).
 - **Mods**: a `mods/` folder next to the game, with loose-file overrides for any file the game reads and **HD
   texture packs** ([MODDING.md](MODDING.md)). No game content ships with them; a pack is built from your own copy
   with `tools/make_hd_pack.py`.
@@ -198,12 +200,14 @@ fix instead.
   loads, `glClipControl`, is optional now); the port's own folder comes from `_NSGetExecutablePath`, Mach-O gets the
   bridge list Windows has, the folder dialog is `osascript` and Play runs the copy's own `sh3.exe` through Wine.
   See [macOS](#macos).
-- **Android launcher.** `tools/build-android.sh` builds a launcher-only arm64-v8a APK on SDL2's `android-project`
-  with the scaffold in `android/` (package `org.phoenixd123.sh3pc`): the launcher presents its canvas through
-  SDL's renderer on Android (no GL context of its own), takes touch swipes and taps and the Android back button,
-  keeps its files in `Android/data/org.phoenixd123.sh3pc/files/recompdata`, and `src/d3d8/gl.h` gets an OpenGL
-  ES 3.0 branch with stand-ins for the desktop-only calls the renderer's code names (the renderer compiles, but
-  it is OpenGL 4.3 core, so the game does not run on Android in this build). See [Android](#android).
+- **Android.** `tools/build-android.sh` builds an arm64-v8a APK on SDL2's `android-project` with the scaffold in
+  `android/` (package `org.phoenixd123.sh3pc`): the D3D8 renderer is ported to OpenGL ES 3.0 (GLSL ES 3.00
+  shaders, an ES screen blit, CPU fallbacks for formats and features the driver may lack) and the launcher shares
+  its GLES 3.0 context, so the Android build carries the full recompiled game whenever `src/recomp/gen` has code
+  and stays the launcher only when it is empty. The game folder is
+  `Android/data/org.phoenixd123.sh3pc/files/game` (Options > Game folder rescans it), the port's files stay in
+  `.../files/recompdata`. The release APK is optimized: `-O3`, ThinLTO, `--gc-sections`, R8, zipalign and apksigner
+  in `tools/build-android.sh --release`. See [Android](#android).
 - **Windows build.** The recompiled code is portable C, so the Switch's ARM64 build and the PC's x86-64 build run
   the same functions. What was missing was the platform layer: `src/runtime/host.c` now has a Win32 thread, arena,
   crash-handler and backtrace backend, `src/runtime/win_posix.c` supplies the locks, clock and folder listing, and
@@ -781,26 +785,35 @@ not been tried with the real game or a real Wine on a Mac.
 ## Android
 
 The release holds `sh3-pc-1.20.0-Android-arm64-v8a.apk` for arm64-v8a Android devices, built from the same tree
-with `tools/build-android.sh` ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). It is the launcher-only build,
-signed with the Android debug key (as the debug build is), so it installs directly; a debug build made on another
-machine has a different key, so uninstall it before installing one of those. The APK is for sideloading, not for a
-store.
+with `bash tools/build-android.sh --release` ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). The release build is
+optimized: `-O3`, ThinLTO and `--gc-sections` for the native code, R8 for the Java side, zipaligned and signed with
+the Android debug key (as the debug build is), so it installs directly; a release built with another key cannot
+install as an update over it. The APK is for sideloading, not for a store.
 
-**It is not a playable port.** The game's renderer is desktop OpenGL 4.3 with GLSL 4.30, and Android has OpenGL
-ES only; the game's code is recompiled from your own `sh3.exe` on a PC; and Android cannot run the copy's own
-`sh3.exe` (no Wine). **On Android, Play cannot start the game**: the menu says so and `sh3-pc.log` records it.
+The renderer is ported to **OpenGL ES 3.0**: the D3D8 shaders are generated as GLSL ES 3.00, the finished frame is
+shown by a small ES shader instead of a desktop blit, and formats or features a driver lacks (16-bit packed
+textures, S3TC, BGRA, border/mirror clamp, anisotropy) have CPU fallbacks. The launcher and the game share the one
+GLES 3.0 context. The build is no longer forced to the launcher only: with your own recompiled game code in
+`src/recomp/gen` (`tools/regen.sh`) the APK is the full game and Play starts the recompiled game (that build was
+only link-checked here, not run on a device). **The release APK is the launcher only**, because this repository
+has no recompiled game code: Play says so on the menu and in `sh3-pc.log`.
 
-What the APK is: the launcher itself, with the warning screen, the menu, Options (Resolution, Game threads,
-Widescreen, Filter, Camera), the credits roll and Christmas mode, drawn through SDL's renderer (a streaming
-texture, no GL context) and controlled by touch: swipe up/down moves the selection, swipe left/right changes an
-option, a tap picks, the Android back button goes back; a gamepad also works. Its files go to
-`Android/data/org.phoenixd123.sh3pc/files/recompdata` on the device, which is also its working folder. Options >
-Game folder is not available in this build.
+- **Game folder** (full build): `Android/data/org.phoenixd123.sh3pc/files/game`, holding `sh3.exe` and `data/`
+  (a wrapper folder up to four folders below `game` is also found). The port checks it at start and opens the
+  launcher when it is missing; **Options > Game folder** shows the folder in use and rescans it.
+- **The port's own files** (`sh3.ini`, `sh3-pc.ini`, `sh3-pc.log`, credits marker):
+  `Android/data/org.phoenixd123.sh3pc/files/recompdata`, which is also the working folder until a game folder is
+  chosen. Once the game folder is set, the port works from it, so `screenshots/`, `savedata/` and `mods/` go there
+  (as on PC); `sh3.ini` stays in `recompdata`.
+- **Launcher controls**: touch (swipe up/down or left/right on an option row, tap to pick) and the Android back
+  button; a gamepad also works. The game itself has its usual keyboard and gamepad support and **no on-screen game
+  controls**.
 
-**The APK was not installed or run on a device or emulator.** Touch input, the SDL renderer presentation and the
-storage folder are untested on a phone. What was checked: the APK's package (`org.phoenixd123.sh3pc`), version
-name, SDK levels, contents and signatures, and that its native libraries are AArch64 ELF files with every symbol
-resolved at link time.
+**The APK has not been installed or run on a device or emulator.** Touch input, the GLES presentation, the ES 3.0
+renderer and the game folder under external storage are untested on a phone. What was checked: the APK builds
+(the launcher-only library and, with a stub gen, the full-build library both link against the NDK's GLES 3.0
+headers), its package (`org.phoenixd123.sh3pc`), version name, SDK levels, contents, signatures and alignment, and
+that its native libraries are AArch64 ELF files with every symbol resolved at link time.
 
 ## RecompLauncher
 

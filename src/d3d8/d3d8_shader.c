@@ -217,13 +217,25 @@ static void parse_decl(VShader *v, uint32_t decl) {
     }
 }
 
-static char *translate_vs(uint32_t func) {
+static char *translate_vs(const VShader *v, uint32_t func) {
     Str b = {0};
     sp(&b, "uniform vec4 c[96];\nint a0 = 0;\n");
+#ifdef __ANDROID__
+    /* ES 3.0 has no GL_BGRA attribute size: a declared D3DCOLOR input arrives as RGBA bytes (attrib in
+     * d3d8.c), so the shader swaps it back into its vec4 copy of the input register. */
+    for (int i = 0; i < 16; i++) sp(&b, "layout(location = %d) in vec4 vin%d;\n", i, i);
+#else
     for (int i = 0; i < 16; i++) sp(&b, "layout(location = %d) in vec4 v%d;\n", i, i);
+#endif
     sp(&b, "%s", glsl_helpers);
     sp(&b, "void vs_main(out vec4 oPos, out vec4 oD0, out vec4 oD1, out vec4 oT0, out vec4 oT1, out vec4 oT2,"
            " out vec4 oT3, out vec4 oT4, out vec4 oT5, out vec4 oT6, out vec4 oT7, out float oFog, out float oPts) {\n");
+#ifdef __ANDROID__
+    for (int i = 0; i < 16; i++) {
+        if (v->in[i].stream >= 0 && v->in[i].type == 4) sp(&b, "  vec4 v%d = vin%d.bgra;\n", i, i);
+        else sp(&b, "  vec4 v%d = vin%d;\n", i, i);
+    }
+#endif
     sp(&b, "  vec4 r0 = vec4(0.0), r1 = r0, r2 = r0, r3 = r0, r4 = r0, r5 = r0, r6 = r0, r7 = r0, r8 = r0, r9 = r0, r10 = r0, r11 = r0;\n");
     sp(&b, "  oPos = vec4(0.0); oD0 = vec4(1.0); oD1 = vec4(0.0); oFog = 1.0; oPts = 1.0;\n");
     sp(&b, "  oT0 = oT1 = oT2 = oT3 = oT4 = oT5 = oT6 = oT7 = vec4(0.0, 0.0, 0.0, 1.0);\n");
@@ -249,7 +261,7 @@ uint32_t shader_create_vs(uint32_t decl, uint32_t func) {
             v->used = 1;
             parse_decl(v, decl);
             v->has_func = func != 0;
-            if (func) v->glsl = translate_vs(func);
+            if (func) v->glsl = translate_vs(v, func);
             v->hash = func ? glsl_hash(v->glsl) : 0;
             progcache_shader_created();
             return VS_BASE + i;
@@ -333,6 +345,7 @@ typedef struct {
 typedef struct Prog {
     Key key;
     GLuint id;
+    int nlights;  /* the FFP vertex shader declares only this many light entries (ffp_vs) */
     GLint c, pc, wvp, wv, normalm, proj, texm, mat, amb, lt, ltcol, ltpos, ltdir, ltatt, ltspot, world;
     GLint vp, halfpix, tfactor, fogcolor, fogparams, alpharef, viewproj, bumpenv;
     struct Prog *next;
@@ -352,13 +365,24 @@ static void ffp_vs(Str *b, const Key *k) {
           "layout(location = 5) in vec4 aDiffuse;\nlayout(location = 6) in vec4 aSpecular;\n");
     for (int t = 0; t < 8; t++) sp(b, "layout(location = %d) in vec4 aTex%d;\n", 7 + t, t);
     sp(b, "uniform mat4 uWVP, uWV, uProj, uTexM[8], uWorld[4], uViewProj;\nuniform mat3 uNormalM;\n"
-          "uniform vec4 uMat[4]; uniform float uPower; uniform vec4 uAmbient;\n"
-          "uniform vec4 uLtDiffuse[8], uLtSpecular[8], uLtAmbient[8], uLtPos[8], uLtDir[8], uLtAtt[8], uLtSpot[8];\n"
-          "uniform vec4 uVp; uniform vec4 uFogParams;\n");
+          "uniform vec4 uMat[4]; uniform float uPower; uniform vec4 uAmbient;\n");
+    /* Only the enabled lights are declared, packed: an ES 3.0 vertex shader has 256 uniform vectors at minimum,
+     * where desktop GL has 1024 and seven 8-entry light arrays would eat 224 of them. */
+    int nl = 0;
+    for (int i = 0; i < 8; i++) if (k->light[i]) nl++;
+    if (nl) sp(b, "uniform vec4 uLtDiffuse[%d], uLtSpecular[%d], uLtAmbient[%d], uLtPos[%d], uLtDir[%d], uLtAtt[%d], uLtSpot[%d];\n",
+               nl, nl, nl, nl, nl, nl, nl);
+    sp(b, "uniform vec4 uVp; uniform vec4 uFogParams;\n");
     sp(b, "void vs_main(out vec4 oPos, out vec4 oD0, out vec4 oD1, out vec4 oT0, out vec4 oT1, out vec4 oT2,"
           " out vec4 oT3, out vec4 oT4, out vec4 oT5, out vec4 oT6, out vec4 oT7, out float oFog, out float oPts) {\n");
     sp(b, "  vec4 oT[8]; oPts = 1.0;\n");
+#ifdef __ANDROID__
+    /* D3DCOLOR attributes arrive as RGBA bytes on ES 3.0 (attrib in d3d8.c): swap them back. */
+    sp(b, "  vec4 dif = %s, spe = %s;\n", k->diffuse ? "aDiffuse.bgra" : "vec4(1.0)",
+       k->specular ? "aSpecular.bgra" : "vec4(0.0)");
+#else
     sp(b, "  vec4 dif = %s, spe = %s;\n", k->diffuse ? "aDiffuse" : "vec4(1.0)", k->specular ? "aSpecular" : "vec4(0.0)");
+#endif
     if (k->rhw) {
         /* Screen-space vertices: undo the viewport so GL's viewport puts them back. */
         sp(b, "  float w = aPos.w == 0.0 ? 1.0 : 1.0 / aPos.w;\n"
@@ -383,24 +407,25 @@ static void ffp_vs(Str *b, const Key *k) {
             snprintf(me, sizeof me, srcs[k->colorvertex && k->emissrc < 3 ? k->emissrc : 0], 3);
             sp(b, "  vec3 V = %s; vec3 accA = vec3(0.0), accD = vec3(0.0), accS = vec3(0.0);\n",
                k->localviewer ? "normalize(-P)" : "vec3(0.0, 0.0, -1.0)");
-            for (int i = 0; i < 8; i++) {
+            for (int i = 0, li = 0; i < 8; i++) {
                 if (!k->light[i]) continue;
                 sp(b, "  {\n");
-                if (k->light[i] == 3) sp(b, "    vec3 L = -uLtDir[%d].xyz; float att = 1.0;\n", i);
+                if (k->light[i] == 3) sp(b, "    vec3 L = -uLtDir[%d].xyz; float att = 1.0;\n", li);
                 else {
-                    sp(b, "    vec3 Lv = uLtPos[%d].xyz - P; float d = length(Lv); vec3 L = Lv / max(d, 1e-6);\n", i);
-                    sp(b, "    float att = d > uLtAtt[%d].w ? 0.0 : 1.0 / max(uLtAtt[%d].x + uLtAtt[%d].y * d + uLtAtt[%d].z * d * d, 1e-6);\n", i, i, i, i);
+                    sp(b, "    vec3 Lv = uLtPos[%d].xyz - P; float d = length(Lv); vec3 L = Lv / max(d, 1e-6);\n", li);
+                    sp(b, "    float att = d > uLtAtt[%d].w ? 0.0 : 1.0 / max(uLtAtt[%d].x + uLtAtt[%d].y * d + uLtAtt[%d].z * d * d, 1e-6);\n", li, li, li, li);
                     if (k->light[i] == 2)  /* spot: uLtSpot = cos(theta/2), cos(phi/2), falloff */
                         sp(b, "    float rho = dot(-L, uLtDir[%d].xyz);\n"
                               "    att *= rho > uLtSpot[%d].x ? 1.0 : rho <= uLtSpot[%d].y ? 0.0 :"
                               " pow(clamp((rho - uLtSpot[%d].y) / max(uLtSpot[%d].x - uLtSpot[%d].y, 1e-6), 0.0, 1.0), uLtSpot[%d].z);\n",
-                           i, i, i, i, i, i, i);
+                           li, li, li, li, li, li, li);
                 }
                 sp(b, "    float nl = max(dot(N, L), 0.0);\n    accA += uLtAmbient[%d].rgb * att;\n"
-                      "    accD += uLtDiffuse[%d].rgb * nl * att;\n", i, i);
+                      "    accD += uLtDiffuse[%d].rgb * nl * att;\n", li, li);
                 if (k->specenable)
-                    sp(b, "    if (nl > 0.0) accS += uLtSpecular[%d].rgb * pow(max(dot(N, normalize(L + V)), 0.0), uPower) * att;\n", i);
+                    sp(b, "    if (nl > 0.0) accS += uLtSpecular[%d].rgb * pow(max(dot(N, normalize(L + V)), 0.0), uPower) * att;\n", li);
                 sp(b, "  }\n");
+                li++;
             }
             sp(b, "  oD0 = vec4(%s.rgb + %s.rgb * (uAmbient.rgb + accA) + %s.rgb * accD, %s.a);\n", me, ma, md, md);
             sp(b, "  oD1 = vec4(%s.rgb * accS, %s.a);\n", ms, ms);
@@ -515,9 +540,18 @@ static GLuint compile(GLenum type, const char *src) {
     return s;
 }
 
+#ifdef __ANDROID__
+/* OpenGL ES 3.0 shaders (GLSL ES 3.00): the same generated code, with the precision the ES fragment stage
+ * requires. The vertex stage maps D3D's clip space itself: ES has no clip control, so y is flipped and the
+ * [0,w] depth range is mapped to ES's [-w,w] (d3d8.c's desktop path uses glClipControl instead). */
+#define SHADER_GLSL "#version 300 es\nprecision highp float;\nprecision highp int;\n"
+#else
+#define SHADER_GLSL "#version 430 core\n"
+#endif
+
 static Prog *build(const Key *k) {
     Str v = {0}, f = {0};
-    sp(&v, "#version 430 core\n");
+    sp(&v, SHADER_GLSL);
     if (k->ffp_vs) ffp_vs(&v, k);
     else sp(&v, "%s", vs_of(k->vs)->glsl);
     sp(&v, "uniform vec2 uHalfPix;\nout vec4 vD0, vD1, vT0, vT1, vT2, vT3, vT4, vT5, vT6, vT7;\nout float vFog, vFogZ;\n"
@@ -525,9 +559,21 @@ static Prog *build(const Key *k) {
            "  vs_main(p, vD0, vD1, vT0, vT1, vT2, vT3, vT4, vT5, vT6, vT7, fog, pts);\n"
            "  vD0 = clamp(vD0, 0.0, 1.0); vD1 = clamp(vD1, 0.0, 1.0);\n"
            "  vFog = clamp(fog, 0.0, 1.0); vFogZ = p.w;\n"
-           "  p.xy += uHalfPix * p.w;\n  gl_Position = p;\n  gl_PointSize = max(pts, 1.0);\n}\n");
+           "  p.xy += uHalfPix * p.w;\n");
+#ifdef __ANDROID__
+    /* RHW (screen-space) vertices are never depth-clipped in D3D: their z is clamped where the desktop build
+     * enables GL_DEPTH_CLAMP (draw_setup in d3d8.c). */
+    if (k->ffp_vs && k->rhw)
+        sp(&v, "  gl_Position = vec4(p.x, -p.y, clamp(p.z, 0.0, p.w) * 2.0 - p.w, p.w);\n");
+    else
+        sp(&v, "  gl_Position = vec4(p.x, -p.y, p.z * 2.0 - p.w, p.w);\n");
+#else
+    sp(&v, "  gl_Position = p;\n");
+#endif
+    sp(&v, "  gl_PointSize = max(pts, 1.0);\n}\n");
 
-    sp(&f, "#version 430 core\nin vec4 vD0, vD1, vT0, vT1, vT2, vT3, vT4, vT5, vT6, vT7;\nin float vFog, vFogZ;\n"
+    sp(&f, SHADER_GLSL);
+    sp(&f, "in vec4 vD0, vD1, vT0, vT1, vT2, vT3, vT4, vT5, vT6, vT7;\nin float vFog, vFogZ;\n"
            "uniform vec4 pc[8]; uniform vec4 uTFactor, uFogColor, uFogParams; uniform float uAlphaRef;\n"
            "out vec4 fragColor;\n");
     for (int s = 0; s < 8; s++) {
@@ -574,6 +620,9 @@ static Prog *build(const Key *k) {
     Prog *p = calloc(1, sizeof *p);
     p->key = *k;
     p->id = id;
+    p->nlights = 0;
+    if (k->ffp_vs && k->lighting)
+        for (int i = 0; i < 8; i++) if (k->light[i]) p->nlights++;
     glUseProgram(id);
     for (int s = 0; s < 8; s++) {
         char n[8];
@@ -815,27 +864,35 @@ void shader_bind_for_draw(int rhw, uint32_t vs, const int *present) {
         color4(amb, rs[139]);
         glUniform4fv(p->amb, 1, amb);
         float dif[8][4], spe[8][4], ambl[8][4], pos[8][4], dir[8][4], att[8][4], spot[8][4];
+        /* The FFP vertex shader declares and reads only the enabled lights, in slot order (ffp_vs): pack the
+         * upload the same way, so a disabled light slot in the middle does not shift every light after it. */
+        int li = 0;
         for (int i = 0; i < 8; i++) {
+            if (!p->key.light[i]) continue;
             Light *l = &dev->light[i];
-            memcpy(dif[i], l->diffuse, 16); memcpy(spe[i], l->specular, 16); memcpy(ambl[i], l->ambient, 16);
+            memcpy(dif[li], l->diffuse, 16); memcpy(spe[li], l->specular, 16); memcpy(ambl[li], l->ambient, 16);
             const float *V = viewm;  /* lights live in view space */
             for (int c = 0; c < 3; c++) {
-                pos[i][c] = l->pos[0] * V[c] + l->pos[1] * V[4 + c] + l->pos[2] * V[8 + c] + V[12 + c];
-                dir[i][c] = l->dir[0] * V[c] + l->dir[1] * V[4 + c] + l->dir[2] * V[8 + c];
+                pos[li][c] = l->pos[0] * V[c] + l->pos[1] * V[4 + c] + l->pos[2] * V[8 + c] + V[12 + c];
+                dir[li][c] = l->dir[0] * V[c] + l->dir[1] * V[4 + c] + l->dir[2] * V[8 + c];
             }
-            float dl = sqrtf(dir[i][0] * dir[i][0] + dir[i][1] * dir[i][1] + dir[i][2] * dir[i][2]);
-            if (dl > 0) for (int c = 0; c < 3; c++) dir[i][c] /= dl;
-            pos[i][3] = dir[i][3] = 0;
-            att[i][0] = l->att0; att[i][1] = l->att1; att[i][2] = l->att2; att[i][3] = l->range > 0 ? l->range : 1e30f;
-            spot[i][0] = cosf(l->theta / 2); spot[i][1] = cosf(l->phi / 2); spot[i][2] = l->falloff; spot[i][3] = 0;
+            float dl = sqrtf(dir[li][0] * dir[li][0] + dir[li][1] * dir[li][1] + dir[li][2] * dir[li][2]);
+            if (dl > 0) for (int c = 0; c < 3; c++) dir[li][c] /= dl;
+            pos[li][3] = dir[li][3] = 0;
+            att[li][0] = l->att0; att[li][1] = l->att1; att[li][2] = l->att2; att[li][3] = l->range > 0 ? l->range : 1e30f;
+            spot[li][0] = cosf(l->theta / 2); spot[li][1] = cosf(l->phi / 2); spot[li][2] = l->falloff; spot[li][3] = 0;
+            li++;
         }
-        glUniform4fv(p->ltcol, 8, &dif[0][0]);
-        glUniform4fv(glGetUniformLocation(p->id, "uLtSpecular"), 8, &spe[0][0]);
-        glUniform4fv(glGetUniformLocation(p->id, "uLtAmbient"), 8, &ambl[0][0]);
-        glUniform4fv(p->ltpos, 8, &pos[0][0]);
-        glUniform4fv(p->ltdir, 8, &dir[0][0]);
-        glUniform4fv(p->ltatt, 8, &att[0][0]);
-        glUniform4fv(p->ltspot, 8, &spot[0][0]);
+        if (p->nlights > 0) {
+            GLint loc;
+            glUniform4fv(p->ltcol, p->nlights, &dif[0][0]);
+            if ((loc = glGetUniformLocation(p->id, "uLtSpecular")) >= 0) glUniform4fv(loc, p->nlights, &spe[0][0]);
+            if ((loc = glGetUniformLocation(p->id, "uLtAmbient")) >= 0) glUniform4fv(loc, p->nlights, &ambl[0][0]);
+            glUniform4fv(p->ltpos, p->nlights, &pos[0][0]);
+            glUniform4fv(p->ltdir, p->nlights, &dir[0][0]);
+            glUniform4fv(p->ltatt, p->nlights, &att[0][0]);
+            glUniform4fv(p->ltspot, p->nlights, &spot[0][0]);
+        }
     }
     float c4[4];
     color4(c4, rs[60]);
@@ -852,9 +909,16 @@ void shader_bind_for_draw(int rhw, uint32_t vs, const int *present) {
     for (int s = 0; s < 8; s++) {
         uint32_t *t = dev->tss[s];
         static const GLint wrap[6] = {GL_REPEAT, GL_REPEAT, GL_MIRRORED_REPEAT, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_BORDER, GL_MIRROR_CLAMP_TO_EDGE};
-        glSamplerParameteri(samplers[s], GL_TEXTURE_WRAP_S, wrap[t[13] < 6 ? t[13] : 1]);
-        glSamplerParameteri(samplers[s], GL_TEXTURE_WRAP_T, wrap[t[14] < 6 ? t[14] : 1]);
-        glSamplerParameteri(samplers[s], GL_TEXTURE_WRAP_R, wrap[t[25] < 6 ? t[25] : 1]);
+        GLint ws[6];
+        memcpy(ws, wrap, sizeof ws);
+#ifdef __ANDROID__
+        /* CLAMP_TO_BORDER and MIRROR_CLAMP_TO_EDGE are not ES 3.0 core: without the extension, clamp to edge. */
+        if (!es_border_clamp) ws[4] = GL_CLAMP_TO_EDGE;
+        if (!es_mirror_clamp) ws[5] = GL_CLAMP_TO_EDGE;
+#endif
+        glSamplerParameteri(samplers[s], GL_TEXTURE_WRAP_S, ws[t[13] < 6 ? t[13] : 1]);
+        glSamplerParameteri(samplers[s], GL_TEXTURE_WRAP_T, ws[t[14] < 6 ? t[14] : 1]);
+        glSamplerParameteri(samplers[s], GL_TEXTURE_WRAP_R, ws[t[25] < 6 ? t[25] : 1]);
         int lin_mag = t[16] >= 2, lin_min = t[17] >= 2, mip = t[18];
         glSamplerParameteri(samplers[s], GL_TEXTURE_MAG_FILTER, lin_mag ? GL_LINEAR : GL_NEAREST);
         GLint minf = mip == 0 ? (lin_min ? GL_LINEAR : GL_NEAREST)
@@ -866,13 +930,22 @@ void shader_bind_for_draw(int rhw, uint32_t vs, const int *present) {
          * GL_TEXTURE_MAX_LEVEL 0 and samples exactly as before, while an HD texture (which always has a full
          * chain) keeps its detail at grazing angles instead of smearing it. */
         static int max_aniso = -1;
-        if (max_aniso < 0) { glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &max_aniso); if (max_aniso < 1) max_aniso = 1; }
+        if (max_aniso < 0) {
+            max_aniso = 1;
+#ifdef __ANDROID__
+            if (es_aniso)
+#endif
+            { glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY, &max_aniso); if (max_aniso < 1) max_aniso = 1; }
+        }
         if (rt_aniso > 1 && max_aniso > 1) {
             glSamplerParameterf(samplers[s], GL_TEXTURE_MAX_ANISOTROPY, (float)(rt_aniso < max_aniso ? rt_aniso : max_aniso));
             if (mip == 0) glSamplerParameteri(samplers[s], GL_TEXTURE_MIN_FILTER, lin_min ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_LINEAR);
         }
         float bc[4];
         color4(bc, t[15]);
+#ifdef __ANDROID__
+        if (es_border_clamp)
+#endif
         glSamplerParameterfv(samplers[s], GL_TEXTURE_BORDER_COLOR, bc);
         glBindSampler(s, samplers[s]);
     }

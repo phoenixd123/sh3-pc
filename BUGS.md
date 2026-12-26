@@ -117,18 +117,25 @@ game is what antivirus software flags, and it cannot be tested here without the 
 route it can stand behind: it recompiles that executable, and the recompiled port has the sixteen-mode list and
 the `WM_DISPLAYCHANGE` answer the 2003 build lacks (`docs/BUILD-WINDOWS.md`).
 
-### 8. The Android APK is the launcher only and is not run on a device
+### 8. The Android APK is not run on a device, and the release APK is the launcher only
 
-The 1.19.5 release has `sh3-pc-1.19.5-Android-arm64-v8a.apk` (package `org.phoenixd123.sh3pc`), built by
-`tools/build-android.sh` from the same tree ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). It compiles on
-Windows (Git Bash, JDK 17, Android SDK, NDK 25.2.9519653, SDL2 2.30.9) and produces an arm64-v8a APK holding
-`classes.dex`, `lib/arm64-v8a/libmain.so` (exports `SDL_main`) and `lib/arm64-v8a/libSDL2.so`, with every symbol
-resolved at link time.
+The release has `sh3-pc-1.20.0-Android-arm64-v8a.apk` (package `org.phoenixd123.sh3pc`), built by
+`tools/build-android.sh --release` from the same tree ([docs/BUILD-ANDROID.md](docs/BUILD-ANDROID.md)). It is the
+optimized release: `-O3`/ThinLTO/`--gc-sections` native code, R8 on the Java side, zipaligned and signed with the
+Android debug key. It compiles on Windows (Git Bash, JDK 17, Android SDK, NDK 25.2.9519653, SDL2 2.30.9) and
+produces an arm64-v8a APK holding `classes.dex`, `lib/arm64-v8a/libmain.so` (exports `SDL_main`) and
+`lib/arm64-v8a/libSDL2.so`, with every symbol resolved at link time.
 
-**What it is not:** it has not been installed or run on a device or emulator, and it is the launcher only. The
-game's renderer needs desktop OpenGL 4.3 core with GLSL 4.30 where Android has OpenGL ES only, so the game's code
-is not ported; and Android cannot run the copy's own `sh3.exe` (no Wine). Play on Android says so on the menu.
-Touch input, the SDL renderer presentation and the external storage folder have not been tried on a phone.
+**What the renderer can do now:** the D3D8 renderer is ported to OpenGL ES 3.0 (GLSL ES 3.00 shaders, an ES screen
+blit, CPU fallbacks for the 16-bit packed formats, S3TC, BGRA, border/mirror clamp and anisotropy where the driver
+lacks them). `LAUNCHER_ONLY` is no longer forced on for Android: with `src/recomp/gen` filled the APK carries the
+full game and looks for it in `Android/data/org.phoenixd123.sh3pc/files/game`; with gen empty (this repository) the
+APK is the launcher only and Play says so.
 
-**What a fix needs:** a device or emulator to test the launcher on, and for the game an OpenGL ES renderer
-(GLSL ES shaders, the desktop-only calls replaced).
+**What is not:** the APK has not been installed or run on a device or emulator, and the ES 3.0 renderer has not
+drawn a frame on a phone's GPU (it compiles and links for Android, with gen stubbed to check the full-build link).
+Touch input, the GLES presentation and the game folder under external storage have not been tried on a phone. The
+release APK is the launcher only, because this repository has no recompiled game code and no `sh3.exe`/`data/` to
+make it from; Android also cannot run the copy's own `sh3.exe` (no Wine).
+
+**What a fix needs:** a device or emulator to run the launcher and a full APK built from real gen code on its GPU.

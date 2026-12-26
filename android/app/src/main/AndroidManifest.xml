@@ -4,8 +4,8 @@
     android:versionName="1.0"
     android:installLocation="auto">
 
-    <!-- OpenGL ES 2.0: SDL's renderer draws the launcher with it. -->
-    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <!-- OpenGL ES 3.0: the launcher and the game's renderer (src/d3d8) run on it. -->
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
 
     <!-- Touchscreen: the launcher uses swipes and taps. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

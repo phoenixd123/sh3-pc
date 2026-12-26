@@ -23,6 +23,18 @@ typedef struct { uint32_t fmt; int bpp, block; GLenum ifmt, gfmt, type; GLint sw
 #define RGBA {GL_RED, GL_GREEN, GL_BLUE, GL_ALPHA}
 #define RGB1 {GL_RED, GL_GREEN, GL_BLUE, GL_ONE}
 static const Fmt fmts[] = {
+#ifdef __ANDROID__
+    /* ES 3.0 has no GL_UNSIGNED_SHORT_*_REV types: those four 16-bit formats are expanded to RGBA8 on the CPU
+     * (es_row_rgba below), so their Fmt entry describes the expanded texture. GL_BGRA uploads need
+     * GL_EXT_texture_format_BGRA8888 and are swapped on the CPU when the driver lacks it (es_bgra). */
+    {FMT_A8R8G8B8, 4, 0, GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, RGBA},
+    {FMT_X8R8G8B8, 4, 0, GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, RGB1},
+    {FMT_R5G6B5, 2, 0, GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, RGB1},
+    {FMT_X1R5G5B5, 2, 0, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, RGB1},
+    {FMT_A1R5G5B5, 2, 0, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, RGBA},
+    {FMT_A4R4G4B4, 2, 0, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, RGBA},
+    {FMT_X4R4G4B4, 2, 0, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, RGB1},
+#else
     {FMT_A8R8G8B8, 4, 0, GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, RGBA},
     {FMT_X8R8G8B8, 4, 0, GL_RGBA8, GL_BGRA, GL_UNSIGNED_BYTE, RGB1},
     {FMT_R5G6B5, 2, 0, GL_RGB565, GL_RGB, GL_UNSIGNED_SHORT_5_6_5, RGB1},
@@ -30,6 +42,7 @@ static const Fmt fmts[] = {
     {FMT_A1R5G5B5, 2, 0, GL_RGB5_A1, GL_BGRA, GL_UNSIGNED_SHORT_1_5_5_5_REV, RGBA},
     {FMT_A4R4G4B4, 2, 0, GL_RGBA4, GL_BGRA, GL_UNSIGNED_SHORT_4_4_4_4_REV, RGBA},
     {FMT_X4R4G4B4, 2, 0, GL_RGBA4, GL_BGRA, GL_UNSIGNED_SHORT_4_4_4_4_REV, RGB1},
+#endif
     {FMT_A8, 1, 0, GL_R8, GL_RED, GL_UNSIGNED_BYTE, {GL_ZERO, GL_ZERO, GL_ZERO, GL_RED}},
     {FMT_L8, 1, 0, GL_R8, GL_RED, GL_UNSIGNED_BYTE, {GL_RED, GL_RED, GL_RED, GL_ONE}},
     {FMT_A8L8, 2, 0, GL_RG8, GL_RG, GL_UNSIGNED_BYTE, {GL_RED, GL_RED, GL_RED, GL_GREEN}},
@@ -51,6 +64,162 @@ static const Fmt *fmt_info(uint32_t f) {
     rt_fatal("unsupported D3D format %u (0x%08X)", f, f);
 }
 static int is_depth_fmt(uint32_t f) { return f >= FMT_D16_LOCKABLE && f <= FMT_D16; }
+
+#ifdef __ANDROID__
+/* ---- OpenGL ES 3.0 format conversion ---------------------------------------------------------------------
+ * The guest formats ES 3.0 cannot hand to GL as they are get converted on the CPU, here instead of in every
+ * caller: the four 16-bit packed formats (no *_REV types in ES), DXT levels when the driver has no
+ * GL_EXT_texture_compression_s3tc, BGRA8 when it has no GL_EXT_texture_format_BGRA8888, and readbacks (ES
+ * only guarantees GL_RGBA). */
+static int es_expand16(uint32_t fmt) {
+    return fmt == FMT_X1R5G5B5 || fmt == FMT_A1R5G5B5 || fmt == FMT_X4R4G4B4 || fmt == FMT_A4R4G4B4;
+}
+static int es_bgr(uint32_t fmt) { return fmt == FMT_A8R8G8B8 || fmt == FMT_X8R8G8B8; }
+static int es_convert(uint32_t fmt) { return es_expand16(fmt) || (es_bgr(fmt) && !es_bgra); }
+
+/* Guest pixels -> RGBA8, w pixels from s to d. */
+static void es_row_rgba(uint32_t fmt, const uint8_t *s, uint8_t *d, uint32_t w) {
+    if (es_bgr(fmt)) {
+        for (uint32_t x = 0; x < w; x++, s += 4, d += 4) {
+            d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = s[3];
+        }
+    } else if (fmt == FMT_X1R5G5B5 || fmt == FMT_A1R5G5B5) {
+        for (uint32_t x = 0; x < w; x++, s += 2, d += 4) {
+            uint32_t c = s[0] | (uint32_t)s[1] << 8;
+            d[0] = (uint8_t)(((c >> 10) & 31) * 255 / 31);
+            d[1] = (uint8_t)(((c >> 5) & 31) * 255 / 31);
+            d[2] = (uint8_t)((c & 31) * 255 / 31);
+            d[3] = fmt == FMT_A1R5G5B5 ? ((c & 0x8000) ? 255 : 0) : 255;
+        }
+    } else if (fmt == FMT_A4R4G4B4 || fmt == FMT_X4R4G4B4) {
+        for (uint32_t x = 0; x < w; x++, s += 2, d += 4) {
+            uint32_t c = s[0] | (uint32_t)s[1] << 8;
+            d[0] = (uint8_t)(((c >> 8) & 15) * 17);
+            d[1] = (uint8_t)(((c >> 4) & 15) * 17);
+            d[2] = (uint8_t)((c & 15) * 17);
+            d[3] = fmt == FMT_A4R4G4B4 ? (uint8_t)(((c >> 12) & 15) * 17) : 255;
+        }
+    }
+}
+
+/* RGBA8 rows -> guest pixels (readback in res_read_front and readback). */
+static int es_packable(uint32_t fmt) { return es_bgr(fmt) || es_expand16(fmt) || fmt == FMT_R5G6B5; }
+static void es_row_from_rgba(uint32_t fmt, const uint8_t *s, uint8_t *d, uint32_t w) {
+    if (es_bgr(fmt)) {
+        for (uint32_t x = 0; x < w; x++, s += 4, d += 4) {
+            uint8_t r = s[0], g = s[1], b = s[2], a = s[3];
+            d[0] = b; d[1] = g; d[2] = r; d[3] = a;
+        }
+    } else if (fmt == FMT_X1R5G5B5 || fmt == FMT_A1R5G5B5) {
+        for (uint32_t x = 0; x < w; x++, s += 4, d += 2) {
+            uint32_t c = (uint32_t)(s[0] >> 3) << 10 | (uint32_t)(s[1] >> 3) << 5 | (s[2] >> 3);
+            if (fmt == FMT_A1R5G5B5 && s[3] >= 128) c |= 0x8000;
+            d[0] = (uint8_t)c; d[1] = (uint8_t)(c >> 8);
+        }
+    } else if (fmt == FMT_A4R4G4B4 || fmt == FMT_X4R4G4B4) {
+        for (uint32_t x = 0; x < w; x++, s += 4, d += 2) {
+            uint32_t c = (uint32_t)(s[0] >> 4) << 8 | (uint32_t)(s[1] >> 4) << 4 | (s[2] >> 4);
+            if (fmt == FMT_A4R4G4B4) c |= (uint32_t)(s[3] >> 4) << 12;
+            d[0] = (uint8_t)c; d[1] = (uint8_t)(c >> 8);
+        }
+    } else if (fmt == FMT_R5G6B5) {
+        for (uint32_t x = 0; x < w; x++, s += 4, d += 2) {
+            uint32_t c = (uint32_t)(s[0] >> 3) << 11 | (uint32_t)(s[1] >> 2) << 5 | (s[2] >> 3);
+            d[0] = (uint8_t)c; d[1] = (uint8_t)(c >> 8);
+        }
+    }
+}
+
+/* S3TC blocks -> RGBA8 (DXT1, DXT3, DXT5; DXT2/DXT4 decode as DXT3/DXT5, as desktop GL does when it does not
+ * premultiply them). Rows are written top-down, the same order the compressed data has. */
+static void dxt_decode(uint32_t fmt, uint32_t w, uint32_t h, const uint8_t *src, uint8_t *dst) {
+    int dxt1 = fmt == FMT_DXT1, dxt5 = fmt == FMT_DXT4 || fmt == FMT_DXT5;
+    uint32_t bw = (w + 3) / 4, bh = (h + 3) / 4, bs = dxt1 ? 8 : 16;
+    for (uint32_t by = 0; by < bh; by++)
+        for (uint32_t bx = 0; bx < bw; bx++) {
+            const uint8_t *blk = src + ((size_t)by * bw + bx) * bs;
+            uint8_t alpha[16];
+            if (dxt1) memset(alpha, 255, sizeof alpha);
+            else if (dxt5) {
+                int a0 = blk[0], a1 = blk[1];
+                uint8_t pal[8];
+                pal[0] = (uint8_t)a0; pal[1] = (uint8_t)a1;
+                if (a0 > a1) for (int k = 1; k <= 6; k++) pal[1 + k] = (uint8_t)(((7 - k) * a0 + k * a1) / 7);
+                else { for (int k = 1; k <= 4; k++) pal[1 + k] = (uint8_t)(((5 - k) * a0 + k * a1) / 5); pal[6] = 0; pal[7] = 255; }
+                uint64_t bits = 0;
+                for (int k = 0; k < 6; k++) bits |= (uint64_t)blk[2 + k] << (8 * k);
+                for (int k = 0; k < 16; k++) alpha[k] = pal[(bits >> (3 * k)) & 7];
+            } else {
+                for (int k = 0; k < 16; k++) alpha[k] = (uint8_t)(((blk[k / 2] >> (4 * (k & 1))) & 15) * 17);
+            }
+            const uint8_t *cb = blk + (dxt1 ? 0 : 8);
+            uint32_t c0 = cb[0] | (uint32_t)cb[1] << 8, c1 = cb[2] | (uint32_t)cb[3] << 8;
+            uint8_t col[4][3];
+            for (int k = 0; k < 2; k++) {
+                uint32_t c = k ? c1 : c0;
+                col[k][0] = (uint8_t)(((c >> 11) & 31) * 255 / 31);
+                col[k][1] = (uint8_t)(((c >> 5) & 63) * 255 / 63);
+                col[k][2] = (uint8_t)((c & 31) * 255 / 31);
+            }
+            int four = !dxt1 || c0 > c1;
+            if (four) {
+                for (int k = 0; k < 3; k++) {
+                    col[2][k] = (uint8_t)((2 * col[0][k] + col[1][k]) / 3);
+                    col[3][k] = (uint8_t)((col[0][k] + 2 * col[1][k]) / 3);
+                }
+            } else {
+                for (int k = 0; k < 3; k++) col[2][k] = (uint8_t)((col[0][k] + col[1][k]) / 2), col[3][k] = 0;
+            }
+            uint32_t ib = (uint32_t)cb[4] | (uint32_t)cb[5] << 8 | (uint32_t)cb[6] << 16 | (uint32_t)cb[7] << 24;
+            for (int k = 0; k < 16; k++) {
+                uint32_t x = bx * 4 + (k & 3), y = by * 4 + (k >> 2);
+                if (x >= w || y >= h) continue;
+                int idx = (ib >> (2 * k)) & 3;
+                uint8_t *d = dst + ((size_t)y * w + x) * 4;
+                d[0] = col[idx][0]; d[1] = col[idx][1]; d[2] = col[idx][2];
+                d[3] = (idx == 3 && !four) ? 0 : alpha[k];
+            }
+        }
+}
+
+static uint8_t *es_alloc(uint32_t w, uint32_t h) {
+    uint8_t *p = malloc((size_t)w * h * 4);
+    if (!p) rt_fatal("out of memory converting a %ux%u texture on the CPU", w, h);
+    return p;
+}
+
+/* Uploads a whole guest level as the texture ES 3.0 expects; 0 when the plain glTexSubImage2D/compressed call
+ * is right (the caller makes it). */
+static int es_upload_level(GLenum target, int level, uint32_t w, uint32_t h, uint32_t fmt, const uint8_t *src) {
+    const Fmt *f = fmt_info(fmt);
+    if (f->block) {
+        if (es_s3tc) return 0;
+        uint8_t *rgba = es_alloc(w, h);
+        dxt_decode(fmt, w, h, src, rgba);
+        glTexSubImage2D(target, level, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+        free(rgba);
+        return 1;
+    }
+    if (!es_convert(fmt)) return 0;
+    uint8_t *rgba = es_alloc(w, h), *d = rgba;
+    for (uint32_t y = 0; y < h; y++, d += (size_t)w * 4) es_row_rgba(fmt, src + (size_t)y * w * f->bpp, d, w);
+    glTexSubImage2D(target, level, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    free(rgba);
+    return 1;
+}
+
+/* A rectangle out of guest memory with its own row pitch (res_copy_rects into a render target). */
+static int es_upload_rect(GLenum target, int level, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t fmt,
+                          const uint8_t *src, uint32_t src_w) {
+    const Fmt *f = fmt_info(fmt);
+    if (f->block || !es_convert(fmt)) return 0;
+    uint8_t *rgba = es_alloc(w, h), *d = rgba;
+    for (uint32_t row = 0; row < h; row++, d += (size_t)w * 4) es_row_rgba(fmt, src + (size_t)row * src_w * f->bpp, d, w);
+    glTexSubImage2D(target, level, x, y, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    free(rgba);
+    return 1;
+}
+#endif /* __ANDROID__ */
 
 static void level_size(const Fmt *f, uint32_t w, uint32_t h, uint32_t *pitch, uint32_t *size) {
     if (f->block) {
@@ -184,8 +353,22 @@ static void gl_ensure(Res *t) {
                              GL_UNSIGNED_INT_24_8, NULL);
             else if (f->block) {
                 level_size(f, w, h, &pitch, &size);
+#ifdef __ANDROID__
+                if (!es_s3tc)  /* no S3TC extension: the levels hold decoded RGBA8 (dxt_decode) */
+                    glTexImage2D(face_target(t, face), l, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                else
+#endif
                 glCompressedTexImage2D(face_target(t, face), l, f->ifmt, w, h, 0, size, NULL);
-            } else glTexImage2D(face_target(t, face), l, f->ifmt, w, h, 0, f->gfmt, f->type, NULL);
+            } else {
+#ifdef __ANDROID__
+                /* Without GL_EXT_texture_format_BGRA8888, GL_BGRA is not a valid format even for an empty
+                 * allocation: allocate RGBA8; upload_level and readback convert the guest bytes (es_bgr). */
+                if (es_bgr(t->fmt) && !es_bgra)
+                    glTexImage2D(face_target(t, face), l, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+                else
+#endif
+                glTexImage2D(face_target(t, face), l, f->ifmt, w, h, 0, f->gfmt, f->type, NULL);
+            }
         }
 }
 
@@ -322,6 +505,9 @@ static void upload_level(Res *t, Res *s) {
     GLenum target = face_target(t, s->face);
     glBindTexture(t->kind == RES_CUBE ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D, t->tex);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+#ifdef __ANDROID__
+    if (es_upload_level(target, s->level, s->w, s->h, s->fmt, GPTR(s->mem))) { s->dirty = 0; return; }
+#endif
     if (f->block) glCompressedTexSubImage2D(target, s->level, 0, 0, s->w, s->h, f->ifmt, s->size, GPTR(s->mem));
     else if (s->fmt == FMT_P8) {
         /* The indices through the current palette. PALETTEENTRY is R,G,B,flags in memory, and flags
@@ -408,14 +594,29 @@ void res_bind_targets(void) {
 
 /* Reads a render target back into the surface's guest copy, for locks of rendered images. */
 static void readback(Res *s) {
-    const Fmt *f = fmt_info(s->fmt);
     if (!s->mem) s->mem = galloc(s->size);
     GLuint fb;
     glGenFramebuffers(1, &fb);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, fb);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, surface_tex(s), s->level);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
+#ifdef __ANDROID__
+    /* ES 3.0 only guarantees an RGBA readback: the rows are packed to the guest format on the CPU. */
+    uint8_t *rgba = es_alloc(s->w, s->h);
+    glReadPixels(0, 0, s->w, s->h, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    if (es_packable(s->fmt)) {
+        for (uint32_t y = 0; y < s->h; y++)
+            es_row_from_rgba(s->fmt, rgba + (size_t)y * s->w * 4, GPTR(s->mem + y * s->pitch), s->w);
+    } else {
+        memset(GPTR(s->mem), 0, s->size);
+        static uint32_t warned;
+        if (warned != s->fmt) rt_log("readback: format %08X is not converted on OpenGL ES", s->fmt), warned = s->fmt;
+    }
+    free(rgba);
+#else
+    const Fmt *f = fmt_info(s->fmt);
     glReadPixels(0, 0, s->w, s->h, f->gfmt, f->type, GPTR(s->mem));
+#endif
     glDeleteFramebuffers(1, &fb);
     glBindFramebuffer(GL_FRAMEBUFFER, dev->fbo);
 }
@@ -458,8 +659,19 @@ uint32_t res_read_front(uint32_t dst_o) {
                            front_tex && front_w == src->w && front_h == src->h ? front_tex : surface_tex(src), 0);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glPixelStorei(GL_PACK_ROW_LENGTH, dst->pitch / 4);
+#ifdef __ANDROID__
+    {
+        int w = src->w < dst->w ? src->w : dst->w, h = src->h < dst->h ? src->h : dst->h;
+        glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, GPTR(dst->mem));
+        for (int y = 0; y < h; y++) {
+            uint32_t row = dst->mem + y * dst->pitch;
+            es_row_from_rgba(FMT_A8R8G8B8, GPTR(row), GPTR(row), w);
+        }
+    }
+#else
     glReadPixels(0, 0, src->w < dst->w ? src->w : dst->w, src->h < dst->h ? src->h : dst->h, GL_BGRA,
                  GL_UNSIGNED_BYTE, GPTR(dst->mem));
+#endif
     glPixelStorei(GL_PACK_ROW_LENGTH, 0);
     glDeleteFramebuffers(1, &fb);
     for (uint32_t i = 0; i < dst->size; i += 4) *(uint8_t *)GPTR(dst->mem + i + 3) = 0xFF;
@@ -501,11 +713,18 @@ uint32_t res_copy_rects(uint32_t src_o, uint32_t rects, uint32_t n, uint32_t dst
             mark_dirty(dst);
         } else {         /* guest copy into a render target */
             glBindTexture(GL_TEXTURE_2D, surface_tex(dst));
-            glPixelStorei(GL_UNPACK_ROW_LENGTH, src->w);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+#ifdef __ANDROID__
+            if (!es_upload_rect(GL_TEXTURE_2D, dst->level, dx, dy, w, h, src->fmt,
+                                GPTR(src->mem + r[1] * src->pitch + r[0] * f->bpp), src->w)) {
+#endif
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, src->w);
             glTexSubImage2D(GL_TEXTURE_2D, dst->level, dx, dy, w, h, f->gfmt, f->type,
                             GPTR(src->mem + r[1] * src->pitch + r[0] * f->bpp));
             glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+#ifdef __ANDROID__
+            }
+#endif
         }
     }
     return 0;
@@ -564,6 +783,9 @@ static uint32_t unlock_surface(Res *s) {
         const Fmt *f = fmt_info(s->fmt);
         glBindTexture(GL_TEXTURE_2D, surface_tex(s));
         glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+#ifdef __ANDROID__
+        if (!es_upload_level(GL_TEXTURE_2D, 0, s->w, s->h, s->fmt, GPTR(s->mem)))
+#endif
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, s->w, s->h, f->gfmt, f->type, GPTR(s->mem));
     }
     return 0;

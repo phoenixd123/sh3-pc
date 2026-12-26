@@ -22,8 +22,8 @@ static inline uint32_t GVA(const void *p) {
  * The body reads ARG(i) and returns EAX. */
 typedef struct Bridge { const char *name; void (*fn)(void); } Bridge;
 /* On ELF the bridges are a linker section and the runtime walks __start_/__stop_. PE-COFF and Mach-O have no
- * such symbols, and the Android launcher-only library has no bridge sections at all (the bridges are in the
- * recompiled game code): on Windows, macOS and Android each bridge adds itself to a list from an initialiser. */
+ * such symbols, and on Android the bridges live in the recompiled game code rather than a section the runtime
+ * could walk: on Windows, macOS and Android each bridge adds itself to a list from an initialiser. */
 #if defined(_WIN32) || defined(__APPLE__) || defined(__ANDROID__)
 void rt_bridge_add(const char *name, void (*fn)(void));
 #define BRIDGE_REG(cname, ename) \
@@ -63,6 +63,9 @@ extern char rt_game_dir[512];        /* folder with sh3.exe and data/ */
  * rt_set_game_dir then moves the port there and remembers it in sh3-pc.ini. */
 const char *rt_game_path(const char *path, char *dir, size_t n);
 int rt_set_game_dir(const char *dir);  /* 1 when the port now runs from that folder */
+#ifdef __ANDROID__
+int rt_android_scan(char *out, size_t n);  /* 1 and the game folder in out when files/game holds sh3.exe and data/ */
+#endif
 /* The folder the launcher keeps its own files in (sh3-pc.ini, the credits marker): beside its own executable, as on
  * Windows and Linux, except on macOS where it is ~/Library/Application Support/sh3-pc (SH3_HOME names it instead). */
 int rt_config_dir(char *out, size_t n);

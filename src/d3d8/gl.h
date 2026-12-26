@@ -1,12 +1,11 @@
 /* OpenGL 4.5 core entry points, loaded through SDL (the same on Linux and on the Switch's mesa). On Android the
- * launcher draws through SDL's renderer and calls no GL at all; see the __ANDROID__ branch below. */
+ * same renderer runs on OpenGL ES 3.0: the entry points come straight from libGLESv3 (the __ANDROID__ branch). */
 #pragma once
 #include <SDL2/SDL.h>
 #ifdef __ANDROID__
-/* Android: OpenGL ES 3.0 headers, entry points straight from libGLESv3 (libmain.so links it). The launcher
- * draws through SDL's renderer (src/d3d8/launcher.c) and makes no GL context and no GL call. The game's renderer
- * (OpenGL 4.3 core, GLSL 4.30) is not ported to ES; the few desktop-only calls its code names get no-op
- * stand-ins so the launcher-only library links. */
+/* Android: OpenGL ES 3.0 headers, entry points straight from libGLESv3 (libmain.so links it). The renderer's
+ * GLSL 4.30 sources are built as GLSL ES 3.00 (d3d8_shader.c, filter.c, present.c); the desktop-only calls are
+ * replaced in the renderer (d3d8.c, d3d8_res.c) or get no-op stand-ins here. */
 #include <SDL2/SDL_opengles2.h>
 #include <GLES3/gl3.h>
 /* Constants the ES headers leave out that the renderer's code names. */
@@ -22,12 +21,6 @@
 #ifndef GL_DEPTH24_STENCIL8
 #define GL_DEPTH24_STENCIL8 0x88F0
 #endif
-#ifndef GL_UPPER_LEFT
-#define GL_UPPER_LEFT 0x8CA2
-#endif
-#ifndef GL_ZERO_TO_ONE
-#define GL_ZERO_TO_ONE 0x935F
-#endif
 #ifndef GL_POINT
 #define GL_POINT 0x1B00
 #endif
@@ -40,32 +33,17 @@
 #ifndef GL_BGRA
 #define GL_BGRA 0x80E1
 #endif
-#ifndef GL_DEPTH_CLAMP
-#define GL_DEPTH_CLAMP 0x864F
+#ifndef GL_TEXTURE_BORDER_COLOR
+#define GL_TEXTURE_BORDER_COLOR 0x1004
 #endif
 #ifndef GL_TEXTURE_SWIZZLE_RGBA
 #define GL_TEXTURE_SWIZZLE_RGBA 0x8E46
 #endif
-#ifndef GL_UNSIGNED_SHORT_4_4_4_4_REV
-#define GL_UNSIGNED_SHORT_4_4_4_4_REV 0x8365
-#endif
-#ifndef GL_UNSIGNED_SHORT_1_5_5_5_REV
-#define GL_UNSIGNED_SHORT_1_5_5_5_REV 0x8366
-#endif
-#ifndef GL_TEXTURE_BORDER_COLOR
-#define GL_TEXTURE_BORDER_COLOR 0x1004
-#endif
 #define glClearDepth glClearDepthf
 #define glDepthRange glDepthRangef
-static inline void sh3_es_clip_control(GLenum origin, GLenum depth) { (void)origin; (void)depth; }
+/* glPolygonMode has no OpenGL ES equivalent: D3D's point and line fill modes are not drawn. */
 static inline void sh3_es_polygon_mode(GLenum face, GLenum mode) { (void)face; (void)mode; }
-static inline void sh3_es_draw_elements_base_vertex(GLenum mode, GLsizei count, GLenum type, const void *indices,
-                                                    GLint basevertex) {
-    (void)mode; (void)count; (void)type; (void)indices; (void)basevertex;
-}
-#define glClipControl sh3_es_clip_control
 #define glPolygonMode sh3_es_polygon_mode
-#define glDrawElementsBaseVertex sh3_es_draw_elements_base_vertex
 #else
 #include <SDL2/SDL_opengl.h>
 

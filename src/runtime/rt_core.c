@@ -815,6 +815,19 @@ static int find_game_below(const char *dir, int depth, char *out, size_t n) {
 }
 #endif
 
+#ifdef __ANDROID__
+/* Where the game goes on Android: Android/data/org.phoenixd123.sh3pc/files/game, or a copy up to four folders
+ * below it (the wrapper folder a download was unpacked into). Made when missing, so a file manager can open it.
+ * 1 and the folder in out when it holds sh3.exe and data/. */
+static int android_game_dir(char *out, size_t n) {
+    const char *ext = SDL_AndroidGetExternalStoragePath();
+    char root[900];
+    if (!ext || !*ext || snprintf(root, sizeof root, "%s/game", ext) >= (int)sizeof root) return 0;
+    if (!is_folder(root)) mkdir(root, 0755);
+    return find_game_below(root, 4, out, n);
+}
+#endif
+
 /* The folder the port's own executable is in. On the Switch it is where the NRO and the game go. */
 static int port_dir(char *out, size_t n) {
 #ifdef _WIN32
@@ -3019,6 +3032,11 @@ int rt_set_game_dir(const char *dir) {
     return 1;
 }
 
+#ifdef __ANDROID__
+/* The launcher's Game folder row on Android: rescans Android/data/.../files/game for sh3.exe and data/. */
+int rt_android_scan(char *out, size_t n) { return android_game_dir(out, n); }
+#endif
+
 #ifdef _WIN32
 /* Testing: SH3_PICK answers both pickers without a dialog, so a scripted run (SH3_KEYS) can walk Options. */
 static int test_pick(char *out, size_t n) {
@@ -3318,6 +3336,10 @@ int main(int argc, char **argv) {
         if (saved_game(dir, sizeof dir) && !game_folder(dir)) dir[0] = 0;
         if (!dir[0] && port_dir(here, sizeof here) && game_folder(here)) snprintf(dir, sizeof dir, "%s", here);
         if (!dir[0] && game_folder(".")) snprintf(dir, sizeof dir, ".");
+#ifdef __ANDROID__
+        /* The full Android build: the game folder is Android/data/org.phoenixd123.sh3pc/files/game. */
+        if (!dir[0] && android_game_dir(dir, sizeof dir)) rt_log("launcher: found the game folder at %s", dir);
+#endif
         if (!dir[0]) {  /* where the picker opens: the folder it used last, if it is still there, else the AppImage's */
             if (!saved_game(start, sizeof start) || !is_folder(start)) start[0] = 0;
 #if !defined(_WIN32) && !defined(__SWITCH__)
@@ -3370,24 +3392,34 @@ int main(int argc, char **argv) {
         rt_game_dir[0] = 0;  /* "." is only a default; the launcher must know it has no game */
         launcher_run();
         return 0;
+#elif defined(__ANDROID__)
+        /* A full Android build with no game folder yet keeps going: the launcher runs on the game thread below,
+         * after the runtime is set up, says where the game goes, and Options > Game folder picks the folder up.
+         * Its Play then starts the game from the folder the launcher found. */
+        rt_log("no game folder yet: the launcher opens first (put the game in Android/data/org.phoenixd123.sh3pc/files/game)");
+        rt_game_dir[0] = 0;
 #else
         rt_log("no game folder: pass the Silent Hill 3 folder as the first argument, set SH3_DIR, or put the "
                "port's executable in the game folder (sh3.exe and data/ beside it)");
         return 1;
 #endif
     }
-    char full[700];
-    const char *root = absolute_dir(dir, full, sizeof full);
-    snprintf(rt_game_dir, sizeof rt_game_dir, "%s", root);
-    if (chdir(rt_game_dir)) rt_fatal("cannot enter %s", rt_game_dir);
+    if (dir[0]) {
+        char full[700];
+        const char *root = absolute_dir(dir, full, sizeof full);
+        snprintf(rt_game_dir, sizeof rt_game_dir, "%s", root);
+        if (chdir(rt_game_dir)) rt_fatal("cannot enter %s", rt_game_dir);
 #ifndef __SWITCH__
-    save_game(rt_game_dir);
+        save_game(rt_game_dir);
 #endif
-    long bytes = exe_bytes(rt_game_dir);
-    if (bytes != GAME_EXE_BYTES)
-        rt_log("warning: sh3.exe is %ld bytes; this build's recompiled code is the %ld-byte copy, so a different "
-               "executable will crash (see README, \"Where the game files come from\")", bytes, (long)GAME_EXE_BYTES);
-    mods_init();  /* mods/ under the game folder, before anything loads an asset */
+        long bytes = exe_bytes(rt_game_dir);
+        if (bytes != GAME_EXE_BYTES)
+            rt_log("warning: sh3.exe is %ld bytes; this build's recompiled code is the %ld-byte copy, so a different "
+                   "executable will crash (see README, \"Where the game files come from\")", bytes, (long)GAME_EXE_BYTES);
+        mods_init();  /* mods/ under the game folder, before anything loads an asset */
+    } else {
+        rt_game_dir[0] = 0;  /* Android full build: the launcher picks the folder before the game starts */
+    }
     rt_trace = getenv("SH3_TRACE") != NULL;
     if (getenv("SH3_COVER")) cover_from = abs(atoi(getenv("SH3_COVER"))), cover_all = atoi(getenv("SH3_COVER")) < 0;
     if (getenv("SH3_ORACLE")) sscanf(getenv("SH3_ORACLE"), "%x,%u", &oracle_va, &oracle_nth);
