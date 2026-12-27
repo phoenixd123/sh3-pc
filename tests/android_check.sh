@@ -40,6 +40,14 @@ check src/d3d8/d3d8_shader.c "if (!p->key.light[i]) continue;" "FFP light upload
 check src/runtime/rt_ini.c "rt_config_dir(dir, sizeof dir)" "Android sh3.ini stays in the port's folder"
 if has src/d3d8/launcher.c "SDL_CreateRenderer"; then bad "launcher no longer uses SDL's renderer"; else ok "launcher uses the GL context"; fi
 if has src/d3d8/launcher.c "SDL_GL_SwapWindow"; then ok "launcher swaps the GL window"; else bad "launcher swaps the GL window"; fi
+check src/d3d8/launcher.c "o->cur > 0 ? o->cur - 1 : 0" "a swipe stops at the ends of an option row"
+
+# What the game got, in the log: a report of the game running at 640x480 is traced with these lines.
+check src/runtime/rt_core.c "game setup: sh3.ini %s: resolution=%ux%u" "game setup logs the settings the game gets"
+check src/game/sh3.c "force_mode: the game asked for %ux%u at frame %d" "force_mode logs the mode it replaces"
+check src/d3d8/d3d8.c 'rt_log("Reset %ux%u"' "device reset logs its size"
+check src/d3d8/launcher.c "launcher: sh3.ini: %s=%s" "Options logs each row it saves"
+check src/d3d8/launcher.c "launcher: Play: starting the recompiled game from %s" "full-build Play logs the game folder"
 
 # Android game folder and full-build Play path.
 check src/runtime/rt_core.c "android_game_dir" "Android game folder under files/game"

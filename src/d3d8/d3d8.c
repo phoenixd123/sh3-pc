@@ -375,7 +375,11 @@ METHOD(dev_GetCreationParameters, 2) {
 METHOD(dev_SetCursorProperties, 4) { return 0; }
 METHOD(dev_SetCursorPosition, 4) { return 0; }
 METHOD(dev_ShowCursor, 2) { return 0; }
-METHOD(dev_Reset, 2) { device_reset(ARG(1)); return 0; }
+METHOD(dev_Reset, 2) {
+    rt_log("Reset %ux%u", MEM32(ARG(1)), MEM32(ARG(1) + 4));
+    device_reset(ARG(1));
+    return 0;
+}
 
 /* The presented frame as RGB rows. ES 3.0 only guarantees an RGBA readback, so there the alpha byte is dropped. */
 static void read_rgb(int w, int h, uint8_t *rgb) {

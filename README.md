@@ -815,6 +815,17 @@ renderer and the game folder under external storage are untested on a phone. Wha
 headers), its package (`org.phoenixd123.sh3pc`), version name, SDK levels, contents, signatures and alignment, and
 that its native libraries are AArch64 ELF files with every symbol resolved at link time.
 
+**If the game runs at the original 640x480 with none of the port's options**, look at **Options > Resolution**
+first: 4:3 640x480 is the row's last value and 720p its first, and a left swipe on the default used to wrap straight
+to 640x480 - the original 4:3 look, with widescreen, the 16:9 layout and the camera changes all off. A swipe now
+stops at the ends of a row (a tap still moves on and wraps); set the row back to 720p, 1080p or another 16:9 size.
+A mode picked in the game's own display Options is taken too and written to `sh3.ini`. `sh3-pc.log` in
+`Android/data/org.phoenixd123.sh3pc/files/recompdata` says what the game got: `game setup: sh3.ini <path>:
+resolution=WxH widescreen=... filter=... camera=...` (the settings read back), `CreateDevice WxH` (the device the
+recompiled game created, which must equal that resolution), `force_mode: ...` when the wrapper in `src/game/sh3.c`
+replaces the mode the game asked for, and `launcher: sh3.ini: <key>=<value>` for a row changed in Options. A
+launcher-only APK never starts the game; its log says `Play: this Android build is the launcher only`.
+
 ## RecompLauncher
 
 Every release carries a `recomplauncher.json` (at the top of the Windows zip and inside the AppImage), so

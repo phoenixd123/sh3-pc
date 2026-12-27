@@ -89,6 +89,31 @@ an update over this APK (uninstall it first). The APK is for sideloading, not fo
   recompiled game code, and Android cannot run the copy's own `sh3.exe` (no Wine): **Play says so on the menu and
   in `sh3-pc.log`**.
 
+## If the game runs at the original 640x480
+
+The port's options (resolution, widescreen, filter, camera) come from `sh3.ini` in `.../files/recompdata` and the
+wrappers in `src/game/sh3.c` force them on the game (the device create/reset `force_mode` pins the mode).
+
+- **Options > Resolution on the launcher**: 4:3 640x480 is the row's last value and 720p its first. A left swipe
+  on the default (720p) used to wrap straight to 640x480 - the original 4:3 look, with widescreen, the 16:9
+  layout and the camera changes all off. Left and Right now stop at the ends of a row (a tap / Enter still moves on
+  and wraps). Set the row back to 720p, 1080p or another 16:9 size.
+- **The game's own display Options**: a mode picked there is adopted and written to `sh3.ini` (`force_mode: the
+  game picked WxH at frame N`, then `resolution: WxH, saved to sh3.ini`). Picking 640x480 there gives the
+  original 4:3 look too.
+- **The log** (`sh3-pc.log` in the same folder):
+  - `game setup: sh3.ini <path>: resolution=WxH widescreen=N filter=N camera=N ...` (`rt_game_setup`, once before
+    the game code starts) is what the game was given. `resolution=640x480` (or `widescreen=0`) there means the
+    options are the original 4:3.
+  - `CreateDevice WxH` is the device the recompiled game created; it must equal the `resolution=` in the `game
+    setup` line. `force_mode: the game asked for WxH ... the port's WxH is used` right before it is the wrapper
+    replacing the game's own mode. A `CreateDevice` at another size with no such line, or no `game setup:` line
+    at all, means the APK's game code is not built from this tree: run `tools/regen.sh` and rebuild the APK.
+  - `launcher: sh3.ini: <key>=<value>` is written whenever Options saves a changed row; no such line means nothing
+    was changed in Options. `Reset WxH` is a device reset.
+  - A launcher-only APK never starts the game: its menu note and log say `Android: launcher only, the game cannot
+    start here`.
+
 ## What is verified and what is not
 
 The Android build compiles on Windows (Git Bash, JDK 17, Android SDK with the tools above, NDK 25.2.9519653, SDL2

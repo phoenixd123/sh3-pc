@@ -463,6 +463,7 @@ static void ini_save(void) {
             if (ini_value(lines[j], o->key, val)) last = j;
         char set[96];
         snprintf(set, sizeof set, "%s=%s\n", o->key, o->vals[o->cur]);
+        rt_log("launcher: sh3.ini: %s=%s", o->key, o->vals[o->cur]);
         if (last >= 0) { free(lines[last]); lines[last] = strdup(set); }
         else if (n < 512) {
             if (n && !strchr(lines[n - 1], '\n')) {  /* a last line without its newline */
@@ -1131,8 +1132,14 @@ static void options(void) {
         if (in == IN_UP) sel = (sel + N_ROWS - 1) % N_ROWS;
         if (in == IN_DOWN) sel = (sel + 1) % N_ROWS;
         if (o && (in == IN_LEFT || in == IN_RIGHT || in == IN_OK)) {
+            /* Left and Right stop at the ends; a tap / Enter moves on and wraps. The Resolution row is 720p first
+             * and 640x480 (4:3, the original look) last: a left swipe on the default used to wrap straight to
+             * 640x480 in one gesture, which made the game look as if none of the port's options had applied. */
             int n = n_vals(o);
-            o->cur = o->cur < 0 ? 0 : (o->cur + (in == IN_LEFT ? n - 1 : 1)) % n;
+            if (o->cur < 0) o->cur = 0;
+            else if (in == IN_OK) o->cur = (o->cur + 1) % n;
+            else if (in == IN_LEFT) o->cur = o->cur > 0 ? o->cur - 1 : 0;
+            else o->cur = o->cur < n - 1 ? o->cur + 1 : n - 1;
         }
 #if !defined(__SWITCH__) && !defined(__ANDROID__)
         /* The window changes as the row is picked, so the choice is seen before the game starts. */
@@ -1862,6 +1869,7 @@ void launcher_run(void) {
                 continue;
             }
 #endif
+            rt_log("launcher: Play: starting the recompiled game from %s", rt_game_dir);
             fade(0);
             break;
 #endif

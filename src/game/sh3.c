@@ -27,7 +27,13 @@ static void force_mode(void) {
      * mode that changed, and that the screen offered, is that pick - it becomes the port's mode, saved to sh3.ini,
      * instead of being overwritten. The game's own default at start is not taken, because the device is created
      * before a frame has been presented. */
-    if (rt_frame && (w != want_w || h != want_h) && sh3_mode_offered(w, h)) rt_set_resolution(w, h);
+    if (rt_frame && (w != want_w || h != want_h) && sh3_mode_offered(w, h)) {
+        rt_log("force_mode: the game picked %ux%u at frame %d", w, h, rt_frame);
+        rt_set_resolution(w, h);
+    } else if (w != rt_res_w || h != rt_res_h) {
+        rt_log("force_mode: the game asked for %ux%u at frame %d: the port's %ux%u is used", w, h, rt_frame,
+               rt_res_w, rt_res_h);
+    }
     want_w = rt_res_w;
     want_h = rt_res_h;
     MEM32(0x72C780) = MEM32(0x72C788) = rt_res_w;

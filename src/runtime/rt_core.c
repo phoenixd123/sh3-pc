@@ -686,6 +686,12 @@ void rt_ach_frame(void) {
 /* Once the launcher is done (src/d3d8/launcher.c): its settings, the exe and the game's own setup. */
 void rt_game_setup(void) {
     read_ini();
+    /* The port's settings as the game gets them: the file they came from and the values read back. The device the
+     * game asks for is forced to resolution= by the wrappers (src/game/sh3.c, logged there), so a game that runs at
+     * 640x480 is told apart in this log: resolution here is 640x480, or "CreateDevice" shows the wrapper was not
+     * called (the APK has no wrapped game code). */
+    rt_log("game setup: sh3.ini %s: resolution=%ux%u widescreen=%d filter=%d camera=%d aniso=%d hd=%d vsync=%d",
+           rt_ini_path(), rt_res_w, rt_res_h, rt_ws, rt_filter, rt_camera, rt_aniso, rt_hd_textures, rt_vsync);
     rt_set_vsync(rt_vsync);
     load_exe("sh3.exe");
     game_init();

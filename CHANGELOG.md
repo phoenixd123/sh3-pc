@@ -25,6 +25,14 @@ Linux launcher, and an optimized Android APK whose renderer runs on OpenGL ES 3.
   checks the build knobs and the ES renderer path statically. **Not verified on a device**: the APK, the ES
   renderer and the game folder were not run on a phone or emulator, and the release APK is still the launcher only
   because this repository has no recompiled game code (the full-build library was link-checked with a stub gen).
+  **A left swipe on the Resolution row no longer wraps 720p to 4:3 640x480**: 640x480 is the row's last value and
+  the default 720p its first, so one left swipe (Options: "Swipe left/right: change") went straight to the
+  original 4:3 look, where widescreen, the 16:9 layout and the camera changes have nothing to widen. Left and Right
+  now stop at the ends of a row; a tap / Enter still moves on and wraps. The log now shows what the game got, so a
+  report of the game running at 640x480 can be traced: `game setup: sh3.ini <path>: resolution=... widescreen=...
+  filter=... camera=...` (`rt_game_setup`), `force_mode: the game asked for ... the port's ... is used` /
+  `picked ...` (`src/game/sh3.c`), `Reset WxH`, `launcher: Play: starting the recompiled game from <folder>` and
+  every `sh3.ini` row Options saves. README and `docs/BUILD-ANDROID.md` say what the lines mean.
 - **Controller: radial stick dead zone and rescale (in the port's own game and in the launcher's menus).** SDL
   reports a stick axis as -32768..32767, and a real pad's stick neither rests at exactly 0 (drift of a few
   hundred counts walks Heather on her own) nor reaches the edge of the range on most pads. The DirectInput bridge
