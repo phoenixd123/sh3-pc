@@ -20,16 +20,24 @@ void sub_0066F9C0(void) { crt_memmove(); }
  * whatever disp.ini or the options ask for. 0x72C780/84 is the mode the game wants, 0x72C788/8C the one it
  * lays the 2D out in; both feed D3DPRESENT_PARAMETERS at 0x72C664. */
 extern uint32_t rt_res_w, rt_res_h;
-static uint32_t want_w, want_h;  /* the mode the game last asked the device for */
+static uint32_t want_w, want_h;  /* the mode the last force_mode left the game asking for */
+static uint32_t own_w, own_h;    /* the game's own mode when it created the device (disp.ini, or its default) */
+static int own_known, picked;    /* a pick in the game's display Options was taken in this run */
 static void force_mode(void) {
-    uint32_t w = MEM32(0x72C780), h = MEM32(0x72C784);
-    /* The Options screen writes the mode the player picked to the wanted mode and then resets the device: a wanted
-     * mode that changed, and that the screen offered, is that pick - it becomes the port's mode, saved to sh3.ini,
-     * instead of being overwritten. The game's own default at start is not taken, because the device is created
-     * before a frame has been presented. */
-    if (rt_frame && (w != want_w || h != want_h) && sh3_mode_offered(w, h)) {
+    uint32_t w = MEM32(0x72C780), h = MEM32(0x72C784), dw = 0, dh = 0;
+    /* A mode picked in the game's display Options is the one thing that changes resolution=. The game's own mode
+     * at start - the one it creates the device with, and the size savedata/disp.ini names (a copied disp.ini, the
+     * fallback after a crash) - comes back through a reset after the first frames. That reset is not a pick: while
+     * no pick was taken in this run, a reset to the game's own mode is left out of sh3.ini (sh3_mode_picked,
+     * display_modes.h). Once a pick is taken, the wanted mode is the player's and every later pick is taken. */
+    int start = sh3_mode_start(w, h, own_w, own_h, rt_disp_mode_size(&dw, &dh), dw, dh);
+    if (sh3_mode_picked(w, h, rt_frame, want_w, want_h, picked, start)) {
         rt_log("force_mode: the game picked %ux%u at frame %d", w, h, rt_frame);
         rt_set_resolution(w, h);
+        picked = 1;
+    } else if (rt_frame && start && (w != rt_res_w || h != rt_res_h)) {
+        rt_log("force_mode: the game's own mode %ux%u at frame %d is not saved: the port's %ux%u is used", w, h,
+               rt_frame, rt_res_w, rt_res_h);
     } else if (w != rt_res_w || h != rt_res_h) {
         rt_log("force_mode: the game asked for %ux%u at frame %d: the port's %ux%u is used", w, h, rt_frame,
                rt_res_w, rt_res_h);
@@ -40,7 +48,13 @@ static void force_mode(void) {
     MEM32(0x72C784) = MEM32(0x72C78C) = rt_res_h;
 }
 extern void sub_004193A0_gen(void);
-void sub_004193A0(void) { force_mode(); sub_004193A0_gen(); }  /* creates the device */
+/* Creates the device: the mode the game wants at this point is its own mode at start (its default, or what
+ * savedata/disp.ini said). force_mode then forces the device to resolution=. */
+void sub_004193A0(void) {
+    if (!own_known) own_known = 1, own_w = MEM32(0x72C780), own_h = MEM32(0x72C784);
+    force_mode();
+    sub_004193A0_gen();
+}
 extern void sub_00419760_gen(void);
 void sub_00419760(void) { force_mode(); sub_00419760_gen(); }  /* resets it after a mode change */
 extern void sub_00416AE0_gen(void);

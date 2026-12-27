@@ -45,6 +45,8 @@ check src/d3d8/launcher.c "o->cur > 0 ? o->cur - 1 : 0" "a swipe stops at the en
 # What the game got, in the log: a report of the game running at 640x480 is traced with these lines.
 check src/runtime/rt_core.c "game setup: sh3.ini %s: resolution=%ux%u" "game setup logs the settings the game gets"
 check src/game/sh3.c "force_mode: the game asked for %ux%u at frame %d" "force_mode logs the mode it replaces"
+check src/game/sh3.c "the game's own mode %ux%u at frame %d is not saved" "force_mode keeps the game's own start mode out of sh3.ini"
+check src/runtime/rt_core.c "savedata/disp.ini names %ux%u, the game's own mode" "game setup reads the mode savedata/disp.ini names"
 check src/d3d8/d3d8.c 'rt_log("Reset %ux%u"' "device reset logs its size"
 check src/d3d8/launcher.c "launcher: sh3.ini: %s=%s" "Options logs each row it saves"
 check src/d3d8/launcher.c "launcher: Play: starting the recompiled game from %s" "full-build Play logs the game folder"

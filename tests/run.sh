@@ -26,6 +26,10 @@ say "modes: the list the game is offered"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 -I src/runtime tests/modes_test.c -o "$OUT/modes_test.exe" &&
     (cd "$OUT" && ./modes_test.exe); then :; else bad "modes_test"; fi
 
+say "pick: force_mode keeps the game's own startup mode out of resolution=, a pick from its display Options is taken"
+if "$ZIG" cc -target x86_64-windows-gnu -O1 -I src/runtime -I third_party/xboxrecomp/templates/runtime tests/pick_test.c src/game/sh3.c -o "$OUT/pick_test.exe" &&
+    (cd "$OUT" && ./pick_test.exe && ./pick_test.exe disp); then :; else bad "pick_test"; fi
+
 say "ini: rt_ini_set and rt_ini_get on a real sh3.ini"
 if "$ZIG" cc -target x86_64-windows-gnu -O1 tests/ini_test.c src/runtime/rt_ini.c -o "$OUT/ini_test.exe" &&
     (cd "$OUT" && ./ini_test.exe); then :; else bad "ini_test"; fi

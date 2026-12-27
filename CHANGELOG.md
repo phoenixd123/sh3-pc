@@ -28,7 +28,18 @@ Linux launcher, and an optimized Android APK whose renderer runs on OpenGL ES 3.
   **A left swipe on the Resolution row no longer wraps 720p to 4:3 640x480**: 640x480 is the row's last value and
   the default 720p its first, so one left swipe (Options: "Swipe left/right: change") went straight to the
   original 4:3 look, where widescreen, the 16:9 layout and the camera changes have nothing to widen. Left and Right
-  now stop at the ends of a row; a tap / Enter still moves on and wraps. The log now shows what the game got, so a
+  now stop at the ends of a row; a tap / Enter still moves on and wraps.
+- **The game's own 640x480 mode at startup no longer rewrites `resolution=`.** The 2003 game's own mode (its
+  default, or the `size=` in a copied `savedata/disp.ini`) comes back through a device reset after the first
+  frames; `force_mode` (`src/game/sh3.c`) took it as a pick and saved 640x480, which left the game in the original
+  4:3 look with none of the port's options applied. Only a pick in the game's display Options changes
+  `resolution=` now: the mode the game created the device with and the `size=` of `savedata/disp.ini` (read in
+  `rt_game_setup` before the game empties the file) are not saved while no pick was taken in the run
+  (`sh3_mode_picked`, `src/runtime/display_modes.h`; `tests/modes_test.c`, `tests/pick_test.c`). A first pick of
+  exactly that mode is taken for the game's own mode too: pick another mode first, or use the launcher's
+  Resolution row. The log says `game setup: savedata/disp.ini names WxH, the game's own mode` and `force_mode:
+  the game's own mode WxH at frame N is not saved: the port's WxH is used`. The log now shows what the game got,
+  so a
   report of the game running at 640x480 can be traced: `game setup: sh3.ini <path>: resolution=... widescreen=...
   filter=... camera=...` (`rt_game_setup`), `force_mode: the game asked for ... the port's ... is used` /
   `picked ...` (`src/game/sh3.c`), `Reset WxH`, `launcher: Play: starting the recompiled game from <folder>` and

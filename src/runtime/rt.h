@@ -161,6 +161,9 @@ void rt_apply_window_mode(void);
 void rt_window_hide(void);   /* out of the way while the launcher's own copy of the game runs */
 /* A resolution the Options screen picked (sh3.c, user32.c): rt_res_* and resolution= both follow it. */
 int rt_set_resolution(uint32_t w, uint32_t h);
+/* The size savedata/disp.ini names (the 2003 game's own display mode, size=WxH), read in rt_game_setup before the
+ * game starts and empties the file; 1 when the file names one. force_mode (sh3.c) does not save a reset to it. */
+int rt_disp_mode_size(uint32_t *w, uint32_t *h);
 /* One key in sh3.ini, the rest of the file left as it is (rt_ini.c). */
 void rt_ini_set(const char *key, const char *val);
 /* The value of key= in sh3.ini (the last line that sets it), the blanks around it and a trailing ; comment

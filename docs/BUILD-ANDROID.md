@@ -98,9 +98,14 @@ wrappers in `src/game/sh3.c` force them on the game (the device create/reset `fo
   on the default (720p) used to wrap straight to 640x480 - the original 4:3 look, with widescreen, the 16:9
   layout and the camera changes all off. Left and Right now stop at the ends of a row (a tap / Enter still moves on
   and wraps). Set the row back to 720p, 1080p or another 16:9 size.
-- **The game's own display Options**: a mode picked there is adopted and written to `sh3.ini` (`force_mode: the
-  game picked WxH at frame N`, then `resolution: WxH, saved to sh3.ini`). Picking 640x480 there gives the
-  original 4:3 look too.
+- **The game's own display Options**: only a mode picked there changes `resolution=`, and it is written to
+  `sh3.ini` (`force_mode: the game picked WxH at frame N`, then `resolution: WxH, saved to sh3.ini`). Picking
+  640x480 there gives the original 4:3 look too. The game's own mode at start - the mode it creates the device
+  with, and the `size=` of `savedata/disp.ini` (a copied disp.ini, the mode after a crash) - comes back through
+  a device reset after the first frames and is **not** saved: the log says `force_mode: the game's own mode WxH
+  at frame N is not saved: the port's WxH is used`, and `resolution=` stays as the launcher's Options set it.
+  While no pick was taken in the run, a pick of exactly that mode is taken for the game's own mode and is not
+  saved either: pick another mode first, or set that mode on the launcher's Resolution row.
 - **The log** (`sh3-pc.log` in the same folder):
   - `game setup: sh3.ini <path>: resolution=WxH widescreen=N filter=N camera=N ...` (`rt_game_setup`, once before
     the game code starts) is what the game was given. `resolution=640x480` (or `widescreen=0`) there means the
@@ -109,6 +114,8 @@ wrappers in `src/game/sh3.c` force them on the game (the device create/reset `fo
     setup` line. `force_mode: the game asked for WxH ... the port's WxH is used` right before it is the wrapper
     replacing the game's own mode. A `CreateDevice` at another size with no such line, or no `game setup:` line
     at all, means the APK's game code is not built from this tree: run `tools/regen.sh` and rebuild the APK.
+  - `game setup: savedata/disp.ini names WxH, the game's own mode` is the `size=` in the game's own
+    `savedata/disp.ini`, read before the game starts; a device reset to that size is not saved to `sh3.ini`.
   - `launcher: sh3.ini: <key>=<value>` is written whenever Options saves a changed row; no such line means nothing
     was changed in Options. `Reset WxH` is a device reset.
   - A launcher-only APK never starts the game: its menu note and log say `Android: launcher only, the game cannot

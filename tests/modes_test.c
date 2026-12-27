@@ -71,6 +71,22 @@ int main(void) {
     CHECK(!sh3_mode_offered(0, 0), "an empty mode is offered");
     CHECK(!sh3_mode_offered(1024, 769), "a size next to a table mode is offered");
 
+    /* What may change resolution=: only a pick from the game's display Options, never the game's own mode at
+     * start (the mode the device was created with, or the size savedata/disp.ini names). */
+    CHECK(sh3_mode_start(640, 480, 640, 480, 0, 0, 0), "640x480 is not the mode the device was created with");
+    CHECK(sh3_mode_start(640, 480, 1280, 720, 1, 640, 480), "the size disp.ini names is not the game's own mode");
+    CHECK(!sh3_mode_start(1024, 768, 640, 480, 0, 0, 0), "1024x768 is the game's own mode");
+    CHECK(!sh3_mode_start(1024, 768, 640, 480, 1, 800, 600), "1024x768 is the game's own mode with a disp.ini");
+    CHECK(!sh3_mode_picked(640, 480, 30, 1280, 720, 0, 1), "a startup reset to the game's own 640x480 is taken as a pick");
+    CHECK(!sh3_mode_picked(800, 600, 90, 1280, 720, 0, 1), "the size disp.ini names is taken as a pick at startup");
+    CHECK(!sh3_mode_picked(1024, 768, 0, 1280, 720, 0, 0), "a mode asked for before the first frame is taken");
+    CHECK(sh3_mode_picked(1024, 768, 30, 1280, 720, 0, 0), "a pick of 1024x768 is not taken");
+    CHECK(!sh3_mode_picked(1366, 768, 30, 1280, 720, 0, 0), "1366x768, not offered, is taken");
+    CHECK(!sh3_mode_picked(1280, 720, 30, 1280, 720, 0, 0), "a mode the game already wants is taken");
+    CHECK(!sh3_mode_picked(640, 480, 300, 1280, 720, 0, 1), "the game's own 640x480 is taken before any pick");
+    CHECK(sh3_mode_picked(640, 480, 300, 1024, 768, 1, 1), "640x480 after an earlier pick is not taken");
+    CHECK(sh3_mode_picked(1280, 960, 300, 1024, 768, 0, 0), "a pick of 1280x960 is not taken");
+
     printf(fails ? "%d check(s) failed\n" : "modes: all checks passed\n", fails);
     return fails != 0;
 }

@@ -48,6 +48,26 @@ static inline int sh3_mode_offered(uint32_t w, uint32_t h) {
     return 0;
 }
 
+/* Is w x h the game's own mode at start? Two things name it: own_w x own_h, the mode the game created the device
+ * with (its default, or what savedata/disp.ini said), and the size disp.ini names (disp_w x disp_h, when there is
+ * one), for a game that reads the file after it created the device. A copied disp.ini or the fallback after a
+ * crash puts the game back in that mode through a device reset after the first frames. */
+static inline int sh3_mode_start(uint32_t w, uint32_t h, uint32_t own_w, uint32_t own_h,
+                                 int have_disp, uint32_t disp_w, uint32_t disp_h) {
+    return (w == own_w && h == own_h) || (have_disp && w == disp_w && h == disp_h);
+}
+
+/* Does a device reset that asks for w x h take that mode as the player's pick from the game's display Options?
+ * Only then does resolution= change (src/game/sh3.c, force_mode). It must be a real change after the device was
+ * created (frames > 0), a mode the screen offered, and either a pick was already taken in this run or the mode is
+ * not the game's own mode at start (start): the game's own mode at start is not saved while no pick was taken,
+ * so a reset at startup cannot put 640x480 into sh3.ini. */
+static inline int sh3_mode_picked(uint32_t w, uint32_t h, int frames, uint32_t want_w, uint32_t want_h,
+                                  int picked, int start) {
+    if (!frames || (w == want_w && h == want_h) || !sh3_mode_offered(w, h)) return 0;
+    return picked || !start;
+}
+
 /* DEVMODEA, the fields the game and user32.c touch: dmSize @36, dmFields @40, dmBitsPerPel @104,
  * dmPelsWidth @108, dmPelsHeight @112, dmDisplayFrequency @120. */
 #define SH3_DEVMODE_SIZE 156

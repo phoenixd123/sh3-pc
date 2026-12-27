@@ -683,9 +683,62 @@ void rt_ach_frame(void) {
 }
 #endif
 
+/* The value of key on a line of the 2003 game's savedata/disp.ini, after "key=" and the spaces around it:
+ * 1 and the value in [*start, *start + *len), or 0 when the line is not that key. */
+static int disp_value(const char *line, const char *key, const char **start, size_t *len) {
+    size_t k = strlen(key);
+    while (*line == ' ' || *line == '\t') line++;
+    if (strncmp(line, key, k)) return 0;
+    line += k;
+    while (*line == ' ' || *line == '\t') line++;
+    if (*line++ != '=') return 0;
+    while (*line == ' ' || *line == '\t') line++;
+    const char *v = line;
+    while (*line && *line != ' ' && *line != '\t' && *line != '\r' && *line != '\n' && *line != ';') line++;
+    if (line == v) return 0;
+    *start = v;
+    *len = (size_t)(line - v);
+    return 1;
+}
+
+/* The mode savedata/disp.ini names: the 2003 game's own display settings (mode=fullscreen or mode=window, and
+ * size=WxH). The game reads the file when it starts and empties it, so rt_game_setup reads the size first. The
+ * wrappers know the game's own mode at start from it (src/game/sh3.c, force_mode): a device reset that asks for
+ * it - a copied disp.ini, the fallback after a crash - is not a pick in the game's display Options, so it is not
+ * written to resolution= in sh3.ini. */
+static uint32_t disp_mode_w, disp_mode_h;
+int rt_disp_mode_size(uint32_t *w, uint32_t *h) {
+    if (!disp_mode_w || !disp_mode_h) return 0;
+    *w = disp_mode_w, *h = disp_mode_h;
+    return 1;
+}
+static void disp_read_size(void) {
+    char path[1200], line[256], val[64];
+    FILE *f;
+    disp_mode_w = disp_mode_h = 0;
+    if (!rt_game_dir[0]) return;
+    snprintf(path, sizeof path, "%s/savedata/disp.ini", rt_game_dir);
+    if (!(f = fopen(path, "r"))) return;
+    while (fgets(line, sizeof line, f)) {
+        const char *v;
+        size_t vl;
+        int a, b;
+        if (!disp_value(line, "size", &v, &vl) || vl >= sizeof val) continue;
+        memcpy(val, v, vl);
+        val[vl] = 0;
+        if (sscanf(val, "%dx%d", &a, &b) == 2 && a >= 320 && b >= 240 && a <= 7680 && b <= 4320)
+            disp_mode_w = (uint32_t)a, disp_mode_h = (uint32_t)b;
+    }
+    fclose(f);
+    if (disp_mode_w)
+        rt_log("game setup: savedata/disp.ini names %ux%u, the game's own mode: a reset to it at startup is not saved",
+               disp_mode_w, disp_mode_h);
+}
+
 /* Once the launcher is done (src/d3d8/launcher.c): its settings, the exe and the game's own setup. */
 void rt_game_setup(void) {
     read_ini();
+    disp_read_size();  /* before the game starts and empties savedata/disp.ini */
     /* The port's settings as the game gets them: the file they came from and the values read back. The device the
      * game asks for is forced to resolution= by the wrappers (src/game/sh3.c, logged there), so a game that runs at
      * 640x480 is told apart in this log: resolution here is 640x480, or "CreateDevice" shows the wrapper was not
@@ -2353,24 +2406,6 @@ static void disp_keep(void) {
 }
 
 #ifdef _WIN32
-/* The value of key on a line of the 2003 game's savedata/disp.ini, after "key=" and the spaces around it:
- * 1 and the value in [*start, *start + *len), or 0 when the line is not that key. */
-static int disp_value(const char *line, const char *key, const char **start, size_t *len) {
-    size_t k = strlen(key);
-    while (*line == ' ' || *line == '\t') line++;
-    if (strncmp(line, key, k)) return 0;
-    line += k;
-    while (*line == ' ' || *line == '\t') line++;
-    if (*line++ != '=') return 0;
-    while (*line == ' ' || *line == '\t') line++;
-    const char *v = line;
-    while (*line && *line != ' ' && *line != '\t' && *line != '\r' && *line != '\n' && *line != ';') line++;
-    if (line == v) return 0;
-    *start = v;
-    *len = (size_t)(line - v);
-    return 1;
-}
-
 /* Is WxH a fullscreen mode this PC lists, at 32 bits a pixel (what the 2003 game asks Windows for)? Testing:
  * SH3_DISPLAY_MODES="1920x1080 1280x720" stands in for the list, the first entry being the desktop's own mode, so
  * the tests do not depend on the display they run on (tests/play_e2e.sh). */
